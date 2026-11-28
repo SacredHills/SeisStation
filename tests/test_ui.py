@@ -170,3 +170,23 @@ def test_spectrogram_sensitivity_and_trace_colors(qapp, window):
     assert any(a.text() == "EHZ trace…" for a in digital.color_menu.actions())
     digital.reset_colors()
     assert window.controller.settings.get("waveform", "background") == "#0b0e14"
+
+
+def test_recent_earthquake_list(qapp, window):
+    from app.models.usgs_event import UsgsEvent
+    now = time.time()
+    window.controller.repos.usgs.upsert([
+        UsgsEvent("old", now - 7200, 10.0, 20.0, 5.0, 4.0, place="Older place"),
+        UsgsEvent("new", now - 60, 36.0, -118.0, None, None, place="Newer place")])
+    window.sidebar.setCurrentRow(0)
+    panel = window.digital.map
+    window.digital.map.tabs.setCurrentIndex(1)
+    assert pump(qapp, 5, lambda: panel.map is not None)
+    panel.refresh(True)
+    assert [panel.recent.item(r, 2).text() for r in range(2)] == ["Newer place", "Older place"]
+    assert panel.recent.item(0, 1).text() == "?"
+    panel.recent.cellClicked.emit(1, 0)
+    assert panel.selected_event.id == "old" and panel.zoom.suspended
+    assert panel.map.centre == pytest.approx([20.0, 10.0])
+    panel.map.fit(-125, 32, -114, 42)
+    assert not panel.map.grab().isNull() and panel.map.zoom_level > 4

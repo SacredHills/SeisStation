@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from app.integrations import map_data
@@ -49,3 +51,21 @@ def test_follow_newest_and_local_radius():
     assert west < 20 < east and south < 10 < north
     _, (west, south, east, north) = zoom.next_view("fit_radius", "local", events, STATION, None, 300)
     assert west < STATION.longitude < east and north - south == pytest.approx(5.4, abs=0.1)
+
+
+def test_labels_do_not_overlap_and_respect_zoom():
+    labels = [[0, 0, "First", 1.0, "city"], [0.001, 0, "Hidden by first", 1.0, "city"],
+              [5, 5, "Second", 2.0, "city"], [8, 8, "Needs more zoom", 9.0, "city"]]
+    args = (lambda lon, lat: (lon * 20 + 10, 190 - lat * 20), 400, 200, lambda text, kind: (60, 12))
+    assert [t for *_, t, _ in map_data.visible_labels(labels, 3.0, *args)] == ["First", "Second"]
+    assert map_data.visible_labels(labels, 0.5, *args) == []
+
+
+def test_detail_data_has_state_lines_and_places():
+    from app.integrations.map_provider import detail_path
+    detail = json.loads(detail_path().read_text(encoding="utf-8"))
+    assert len(detail["states"]["features"]) > 1000 and detail["counties"]["features"]
+    names = {(item[2], item[4]) for item in detail["labels"]}
+    assert {("California", "state"), ("Los Angeles", "city")} <= names
+    zooms = [item[3] for item in detail["labels"]]
+    assert zooms == sorted(zooms)

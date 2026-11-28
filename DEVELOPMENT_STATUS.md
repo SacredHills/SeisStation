@@ -16,9 +16,9 @@ recording, SAC/miniSEED/CSV export, SAC/miniSEED import; sonification and WAV; U
 products, cache and tentative matching; MapLibre and basic maps with automatic zoom; settings pages;
 PyInstaller, Inno Setup, .deb and AppImage scripts; GitHub Actions workflow; documentation.
 
-## Tests performed (Ubuntu 24.04, Python 3.13, virtual display with software OpenGL)
+## Tests performed (locally on Ubuntu 24.04, Python 3.13, virtual display with software OpenGL)
 
-* `pytest`: 126 tests pass. They include real UDP sockets, a SeedLink test server (also read by ObsPy's
+* `pytest`: 136 tests pass. They include real UDP sockets, a SeedLink test server (also read by ObsPy's
   client), spectrogram accuracy on known tones, detection, calibration, drum mapping, SAC round trips,
   recording recovery, database, USGS parsing of synthetic documents, and off-screen interface tests.
 * `--selftest` from source, from the PyInstaller bundle and from the installed `.deb`.
@@ -30,13 +30,13 @@ PyInstaller, Inno Setup, .deb and AppImage scripts; GitHub Actions workflow; doc
 
 | # | Criterion | State |
 |---|---|---|
-| 1 | Installs and launches on Windows | Workflow written; see the latest Actions run. Not tried on a desktop PC |
+| 1 | Installs and launches on Windows | Installer built, installed, self-tested, launched and uninstalled on the `windows-2022` Actions runner (basic map there: no WebGL). Not tried on a desktop PC |
 | 2 | Installs and launches on Linux | `.deb` verified on Ubuntu 24.04; AppImage built only by the workflow |
 | 3 | SeedLink with a Raspberry Shake | **Not verified** (test server only) |
 | 4 | UDP DATACAST from a Raspberry Shake | **Not verified** with hardware (documented format, real sockets) |
 | 5–7 | Recovery, de-duplication, live waveform | Tested with test servers and simulation |
 | 8–9 | Spectrogram, palettes | Tested |
-| 10–13 | Maps and automatic zoom | Logic tested; maps inspected. Online tiles not tried; mouse interaction not exercised by a person |
+| 10–13 | Maps and automatic zoom | Logic tested; both maps inspected, including outlines, names and the earthquake list. Online tiles not tried; mouse interaction not exercised by a person |
 | 14 | USGS retrieval | Feed, query and detail requests verified against the live service by the `live-usgs` job (28 Nov 2026); display of live results in the application not observed |
 | 15–17 | Detection, alerts, triggered recording | Tested with synthetic data; audible and tray alerts not heard/seen |
 | 18–21 | Drum | Tested and inspected |

@@ -10,6 +10,7 @@
   html, body, #map { margin: 0; height: 100%; background: #0b0e14; font-family: sans-serif; }
   .maplibregl-popup-content { background: #161b26; color: #e5e9f0; white-space: pre-line; font-size: 12px; }
   .maplibregl-popup-tip { display: none; }
+  #names { position: absolute; left: 0; top: 0; pointer-events: none; }
 </style>
 </head>
 <body>
@@ -21,7 +22,53 @@ let map = null, ready = false, counter = 0, popup = null;
 function tell(kind, value) { document.title = kind + "|" + (++counter) + "|" + (value || ""); }
 const empty = { type: "FeatureCollection", features: [] };
 
-function init(config, basemap) {
+let labels = [], names = null;
+// place names that fit without overlapping (the same rules as map_data.visible_labels)
+function drawNames() {
+  const box = map.getContainer(), ratio = window.devicePixelRatio || 1;
+  const width = box.clientWidth, height = box.clientHeight;
+  names.width = width * ratio; names.height = height * ratio;
+  names.style.width = width + "px"; names.style.height = height + "px";
+  const g = names.getContext("2d");
+  g.scale(ratio, ratio);
+  g.textBaseline = "middle";
+  const styles = { country: ["bold 13px sans-serif", 13, "#c3ccdd"], state: ["12px sans-serif", 12, "#9fadc6"],
+                   city: ["11px sans-serif", 11, "#e5e9f0"], county: ["10px sans-serif", 10, "#7f8ca6"] };
+  const zoom = map.getZoom(), lon0 = map.getCenter().lng, taken = [];
+  for (const [lon, lat, text, minimum, kind] of labels) {
+    if (minimum > zoom || taken.length >= 140) break;
+    if ((kind === "country" && zoom > 6) || (kind === "state" && zoom > 8.5)) continue;
+    const near = lon0 + ((((lon - lon0 + 180) % 360) + 360) % 360) - 180;
+    const p = map.project([near, lat]);
+    if (p.x < 0 || p.y < 0 || p.x > width || p.y > height) continue;
+    const [font, size, color] = styles[kind];
+    g.font = font;
+    const w = g.measureText(text).width, left = kind === "city" ? p.x + 5 : p.x - w / 2;
+    const r = [left - 3, p.y - size / 2 - 3, left + w + 3, p.y + size / 2 + 3];
+    if (taken.some((t) => r[0] < t[2] && r[2] > t[0] && r[1] < t[3] && r[3] > t[1])) continue;
+    taken.push(r);
+    if (kind === "city") { g.fillStyle = color; g.beginPath(); g.arc(p.x, p.y, 2, 0, 7); g.fill(); }
+    g.lineWidth = 3; g.strokeStyle = "rgba(5,8,15,0.85)"; g.strokeText(text, left, p.y);
+    g.fillStyle = color; g.fillText(text, left, p.y);
+  }
+}
+function addDetail(style, detail) {
+  for (const name of ["lakes", "rivers", "counties", "states"]) {
+    style.sources[name] = { type: "geojson", data: detail[name] };
+  }
+  style.layers.push(
+    { id: "lakes", type: "fill", source: "lakes", minzoom: 2.5,
+      paint: { "fill-color": "#0b1220", "fill-outline-color": "#2d4a73" } },
+    { id: "rivers", type: "line", source: "rivers", minzoom: 3.5, paint: { "line-color": "#2d4a73" } },
+    { id: "counties", type: "line", source: "counties", minzoom: 6,
+      paint: { "line-color": "#3a475e", "line-width": 0.6, "line-dasharray": [2, 2] } },
+    { id: "states-major", type: "line", source: "states", minzoom: 1.5, filter: ["<=", ["get", "z"], 3],
+      paint: { "line-color": "#6b7c99", "line-width": 0.8 } },
+    { id: "states-minor", type: "line", source: "states", minzoom: 4.5, filter: [">", ["get", "z"], 3],
+      paint: { "line-color": "#6b7c99", "line-width": 0.7 } });
+}
+
+function init(config, basemap, detail) {
   try {
     const style = {
       version: 8,
@@ -32,6 +79,7 @@ function init(config, basemap) {
         { id: "borders", type: "line", source: "land", paint: { "line-color": "#46556f", "line-width": 0.7 } }
       ]
     };
+    if (detail) addDetail(style, detail);
     if (config.tiles) {
       style.sources.tiles = { type: "raster", tiles: [config.tiles], tileSize: 256, maxzoom: 19,
                               attribution: config.attribution };
@@ -41,7 +89,17 @@ function init(config, basemap) {
                                attributionControl: { compact: false } });
     map.addControl(new maplibregl.NavigationControl(), "top-right");
     map.addControl(new maplibregl.ScaleControl({ unit: "metric" }));
+    if (detail && !config.tiles) {      // online tiles bring their own names
+      labels = detail.labels;
+      names = document.createElement("canvas");
+      names.id = "names";
+      // between the map drawing and its controls and popups
+      map.getCanvas().after(names);
+      map.on("move", drawNames);
+      map.on("resize", drawNames);
+    }
     map.on("load", () => {
+      if (names) drawNames();
       map.addSource("circle", { type: "geojson", data: empty });
       map.addSource("events", { type: "geojson", data: empty });
       map.addSource("station", { type: "geojson", data: empty });

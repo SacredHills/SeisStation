@@ -3,21 +3,24 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import time
 
 import shiboken6
-from PySide6.QtCore import QPointF, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QLabel, QStackedLayout, QTabBar, QVBoxLayout, QWidget)
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QLabel, QSplitter, QStackedLayout, QTabBar,
+                               QVBoxLayout, QWidget)
 
 from app import REPO_URL, USER_AGENT
 from app.app_config import SCHEMA
 from app.integrations import map_data
-from app.integrations.map_provider import basemap_path, provider_config
+from app.integrations.map_provider import basemap_path, detail_path, provider_config
 from app.ui.event_details import UsgsEventDialog
-from app.ui.widgets import SettingEditor, button, row
+from app.ui.widgets import SettingEditor, SortItem, Table, button, row
 from app.utilities.platform_utils import asset_path, data_dir
+from app.utilities.time_utils import iso
 from app.utilities.unit_conversion import haversine_km
 
 log = logging.getLogger(__name__)
@@ -30,6 +33,24 @@ def web_engine_blocked() -> str:
             and "--no-sandbox" not in os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")):
         return "the web engine's sandbox cannot run as the root user"
     return ""
+
+
+def outline_path(geometry: dict) -> QPainterPath:
+    """A GeoJSON line or polygon geometry as a painter path (x = lon, y = -lat)."""
+    kind, shapes = geometry["type"], geometry["coordinates"]
+    polygon = kind in ("Polygon", "MultiPolygon")
+    if kind == "MultiPolygon":
+        shapes = [ring for part in shapes for ring in part]
+    elif kind == "LineString":
+        shapes = [shapes]
+    path = QPainterPath()
+    for ring in shapes:
+        path.moveTo(ring[0][0], -ring[0][1])
+        for lon, lat in ring[1:]:
+            path.lineTo(lon, -lat)
+        if polygon:
+            path.closeSubpath()
+    return path
 
 
 class BasicMap(QWidget):
@@ -49,20 +70,71 @@ class BasicMap(QWidget):
         self.attribution = "Made with Natural Earth (basic map)"
         try:
             geo = json.loads(basemap_path().read_text(encoding="utf-8"))
-            for feature in geo["features"]:
-                shape = feature["geometry"]
-                polygons = shape["coordinates"] if shape["type"] == "MultiPolygon" else [shape["coordinates"]]
-                path = QPainterPath()
-                for polygon in polygons:
-                    for ring in polygon:
-                        path.moveTo(ring[0][0], -ring[0][1])
-                        for lon, lat in ring[1:]:
-                            path.lineTo(lon, -lat)
-                        path.closeSubpath()
-                self._paths.append(path)
+            self._paths = [outline_path(feature["geometry"]) for feature in geo["features"]]
         except (OSError, ValueError, KeyError) as exc:
             log.error("Offline basemap unavailable: %s", exc)
             self.attribution = "Offline basemap unavailable"
+        # layer name -> [(path, bounds, source zoom)]
+        self._detail: dict[str, list] = {}
+        self._labels: list = []
+        try:
+            detail = json.loads(detail_path().read_text(encoding="utf-8"))
+            for name in ("lakes", "rivers", "counties", "states"):
+                paths = [(outline_path(f["geometry"]), f["properties"]["z"]) for f in detail[name]["features"]]
+                self._detail[name] = [(path, path.boundingRect(), z) for path, z in paths]
+            self._labels = detail["labels"]
+        except (OSError, ValueError, KeyError) as exc:
+            log.error("Detailed map data unavailable: %s", exc)
+
+    @property
+    def zoom_level(self) -> float:
+        """The equivalent web map zoom level."""
+        return math.log2(max(self.scale, 0.01) * 360 / 512)
+
+    def _layers(self, zoom: float):
+        """(name, pen, brush, filter) for the detail layers worth drawing at this zoom."""
+        if zoom >= 2.5:
+            yield "lakes", QPen(QColor("#2d4a73"), 0), QColor("#0b1220"), lambda z: z <= zoom + 1.5
+        if zoom >= 3.5:
+            yield "rivers", QPen(QColor("#2d4a73"), 0), None, lambda z: z <= zoom + 1.5
+        if zoom >= 6.0:
+            yield "counties", QPen(QColor("#313d52"), 0, Qt.PenStyle.DotLine), None, lambda z: True
+        if zoom >= 1.5:
+            major = 3.0 if zoom < 4.5 else 99.0
+            yield "states", QPen(QColor("#6b7c99"), 0), None, lambda z: z <= major
+
+    def _draw_labels(self, painter, zoom: float) -> None:
+        styles = {"country": (10, True, "#c3ccdd"), "state": (9, False, "#9fadc6"),
+                  "city": (8, False, "#e5e9f0"), "county": (7, False, "#7f8ca6")}
+        fonts = {}
+        for kind, (size, bold, _) in styles.items():
+            font = QFont(self.font())
+            font.setPointSize(size)
+            font.setBold(bold)
+            fonts[kind] = (font, QFontMetricsF(font))
+
+        def project(lon, lat):
+            point = self.project(lon, lat)
+            return point.x(), point.y()
+
+        def measure(text, kind):
+            metrics = fonts[kind][1]
+            return metrics.horizontalAdvance(text), metrics.height()
+
+        for x, y, text, kind in map_data.visible_labels(self._labels, zoom, project, self.width(),
+                                                        self.height(), measure):
+            w, h = measure(text, kind)
+            left = x + 5 if kind == "city" else x - w / 2
+            if kind == "city":
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor("#e5e9f0"))
+                painter.drawEllipse(QPointF(x, y), 2, 2)
+            painter.setFont(fonts[kind][0])
+            rect = QRectF(left, y - h / 2, w + 1, h)
+            painter.setPen(QColor(5, 8, 15, 200))
+            painter.drawText(rect.translated(1, 1), Qt.AlignmentFlag.AlignCenter, text)
+            painter.setPen(QColor(styles[kind][2]))
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
 
     def set_data(self, events: dict, station: dict, circle: dict, selected: str) -> None:
         self.events = events["features"]
@@ -86,7 +158,10 @@ class BasicMap(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.fillRect(self.rect(), QColor("#0b1220"))
         pen = QPen(QColor("#46556f"), 0)
+        zoom = self.zoom_level
+        half_w, half_h = self.width() / 2 / self.scale, self.height() / 2 / self.scale
         for shift in (-360, 0, 360):
+            visible = QRectF(self.centre[0] - shift - half_w, -self.centre[1] - half_h, 2 * half_w, 2 * half_h)
             painter.save()
             painter.translate(self.width() / 2, self.height() / 2)
             painter.scale(self.scale, self.scale)
@@ -95,7 +170,14 @@ class BasicMap(QWidget):
             painter.setBrush(QColor("#1d2636"))
             for path in self._paths:
                 painter.drawPath(path)
+            for name, layer_pen, brush, wanted in self._layers(zoom):
+                painter.setPen(layer_pen)
+                painter.setBrush(brush if brush else Qt.BrushStyle.NoBrush)
+                for path, bounds, z in self._detail.get(name, ()):
+                    if wanted(z) and bounds.intersects(visible):
+                        painter.drawPath(path)
             painter.restore()
+        self._draw_labels(painter, zoom)
         if self.circle:
             painter.setPen(QPen(QColor("#7c6cf2"), 1.5, Qt.PenStyle.DashLine))
             painter.drawPolyline([self.project(*c) for c in self.circle])
@@ -226,7 +308,12 @@ class WebMap(QWidget):
             except OSError as exc:
                 self.failed.emit(f"basemap missing: {exc}")
                 return
-            self._run(f"init({json.dumps(self.config)}, {basemap});")
+            try:
+                detail = detail_path().read_text(encoding="utf-8")
+            except OSError as exc:
+                log.error("Detailed map data unavailable: %s", exc)
+                detail = "null"
+            self._run(f"init({json.dumps(self.config)}, {basemap}, {detail});")
         elif kind == "ready":
             self.is_ready = True
             for script in self._pending.values():
@@ -304,7 +391,25 @@ class MapView(QWidget):
         self.stack = QStackedLayout()
         holder = QWidget()
         holder.setLayout(self.stack)
-        layout.addWidget(holder, 1)
+        recent_box = QWidget()
+        recent_layout = QVBoxLayout(recent_box)
+        recent_layout.setContentsMargins(0, 4, 0, 0)
+        heading = QLabel("Recent earthquakes (click to show, double-click for details)")
+        heading.setWordWrap(True)
+        self.recent = Table(["Time (UTC)", "Mag", "Place", "Depth", "Distance"])
+        self.recent.sortByColumn(0, Qt.SortOrder.DescendingOrder)
+        self.recent.cellClicked.connect(lambda r, _: self.focus_event(self._row_id(r)))
+        self.recent.cellDoubleClicked.connect(lambda r, _: self.select(self._row_id(r)))
+        recent_layout.addWidget(heading)
+        recent_layout.addWidget(self.recent, 1)
+        self.splitter = QSplitter(Qt.Orientation.Vertical)
+        self.splitter.addWidget(holder)
+        self.splitter.addWidget(recent_box)
+        self.splitter.setStretchFactor(0, 1)
+        self.splitter.setSizes([420, 240])
+        self.splitter.setChildrenCollapsible(False)
+        layout.addWidget(self.splitter, 1)
+        self._recent_key = None
         self.status = QLabel()
         self.status.setWordWrap(True)
         self.status.setObjectName("dim")
@@ -378,6 +483,39 @@ class MapView(QWidget):
         if self.selected_event:
             UsgsEventDialog(self.controller, event_id, self).open()
 
+    def _fill_recent(self, station) -> None:
+        newest = sorted(self.events, key=lambda e: e.time, reverse=True)[:100]
+        key = tuple((e.id, e.time, e.magnitude, e.place, e.depth_km) for e in newest) + (
+            station.latitude, station.longitude)
+        if key == self._recent_key:
+            return                   # keep the scroll position and selection
+        self._recent_key = key
+        rows = []
+        for e in newest:
+            km = (haversine_km(station.latitude, station.longitude, e.latitude, e.longitude)
+                  if station.has_coordinates else None)
+            cells = ((iso(e.time)[:19].replace("T", " "), e.time),
+                     ("?", -99.0) if e.magnitude is None else (f"{e.magnitude:.1f}", e.magnitude),
+                     (e.place or "unnamed location", e.place or ""),
+                     ("?", -9999.0) if e.depth_km is None else (f"{e.depth_km:.0f} km", e.depth_km),
+                     ("", -1.0) if km is None else (f"{km:,.0f} km", km))
+            rows.append([SortItem(text, key, data=e.id) for text, key in cells])
+        self.recent.fill(rows)
+
+    def _row_id(self, row_index: int) -> str:
+        return self.recent.item(row_index, 0).data(Qt.ItemDataRole.UserRole)
+
+    def focus_event(self, event_id: str) -> None:
+        """Highlight an earthquake and move the map to it."""
+        event = self.controller.repos.usgs.get(event_id)
+        if not event or self.map is None:
+            return
+        self.selected_event = event
+        self.zoom.interacted()       # keep automatic zoom from moving away again
+        self.refresh(True)
+        west, south, east, north = map_data.fit_bounds([(event.longitude, event.latitude)])
+        self.map.fit(west - 3, south - 3, east + 3, north + 3)
+
     def filtered_events(self) -> list:
         period = self.period.currentData()
         events = self.controller.repos.usgs.search(
@@ -416,6 +554,7 @@ class MapView(QWidget):
             if self.view == "local" and not station.has_coordinates:
                 text = "Set the station latitude and longitude in Settings → Station to use the local map. " + text
             self.status.setText(text)
+            self._fill_recent(station)
         move = self.zoom.next_view(self.settings.get("map", "auto_zoom"), self.view, self.events, station,
                                    self.selected_event, radius)
         if move:

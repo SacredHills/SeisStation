@@ -81,6 +81,35 @@ def fit_bounds(points: list[tuple[float, float]]) -> tuple | None:
     return (west - pad, max(-85.0, south - pad), west + width + pad, min(85.0, north + pad))
 
 
+def visible_labels(labels: list, zoom: float, project, width: float, height: float, measure,
+                   limit: int = 140) -> list:
+    """Place names that fit on screen without overlapping.
+
+    ``labels`` are [lon, lat, text, minimum zoom, kind], most important first.
+    ``project(lon, lat)`` gives screen x, y and ``measure(text, kind)`` width, height.
+    Returns (x, y, text, kind) with x, y at the anchor.
+    """
+    taken, out = [], []
+    for lon, lat, text, minimum, kind in labels:
+        if minimum > zoom:
+            break                    # sorted by minimum zoom
+        if (kind == "country" and zoom > 6) or (kind == "state" and zoom > 8.5):
+            continue
+        x, y = project(lon, lat)
+        if not (0 <= x <= width and 0 <= y <= height):
+            continue
+        w, h = measure(text, kind)
+        left = x + 5 if kind == "city" else x - w / 2
+        box = (left - 3, y - h / 2 - 1, left + w + 3, y + h / 2 + 1)
+        if any(box[0] < r and box[2] > a and box[1] < b and box[3] > t for a, t, r, b in taken):
+            continue
+        taken.append(box)
+        out.append((x, y, text, kind))
+        if len(out) >= limit:
+            break
+    return out
+
+
 class AutoZoom:
     """Decides when the map may move by itself.
 

@@ -22,16 +22,24 @@ recording.
 * **Auto scale**, **Amp + / −**, counts or physical units, display band-pass, channel visibility.
 * Move the pointer over a trace to read time and amplitude. Red lines mark triggers; shaded areas are gaps.
 * **Spectrogram**: channel and palette above the plot; FFT size, overlap, window, scale, frequency and dB
-  limits in Settings. Scroll to zoom frequency. **Export image** saves a PNG.
+  limits in Settings. Scroll to zoom frequency. **Export image** saves a PNG. The **Sensitivity** slider
+  brings out weaker signals (right) or hides them (left); **Auto** fits the colours to what is on screen.
+  It changes only the display.
+* **Colors**: pick each trace colour, one colour or a preset for all, and the background.
 * **Map**: *Local* (station, radius circle) and *Worldwide*. Filter by magnitude, depth, period and region;
   click a marker for details. Automatic zoom pauses for a while after you move the map. Marker size shows
-  magnitude, colour shows depth. Online tiles are optional (Settings → Map); respect the provider's policy.
+  magnitude, colour shows depth. State, county, lake and river outlines and place names appear as you zoom
+  in (offline, from Natural Earth). The **Recent earthquakes** list under the map shows the newest first:
+  click to show one on the map, double-click for details. Online tiles are optional (Settings → Map); respect the provider's policy.
 
 ## Mechanical Drum
 
 One revolution takes 60/RPM seconds and the stylus advances along the paper by the set amount. A full sheet
 is replaced by a new one. Position depends on UTC time, so the drum cannot drift from the data. The pen is
-lifted where there are no data. Drag to rotate the camera and scroll to zoom (3D), or pick a view.
+lifted where there are no data. The front of the drum moves up (**Rotation** reverses it). In 3D, drag to
+turn the camera, right-drag (or middle-drag, or Shift-drag) to move it, and scroll to zoom; in 2D, drag to
+move and scroll to zoom. **Center needle** puts the stylus in the middle and **Keep needle centered** holds
+it there as it advances; **Reset camera** returns to the chosen view.
 Amplitude gain and needle sensitivity only change the drawing; see [calibration](CALIBRATION.md).
 The paper is drawn from the live buffer, so after a restart it begins empty; replay a recording to see
 older data.

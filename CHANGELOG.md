@@ -5,3 +5,9 @@
 First version: UDP DATACAST and SeedLink acquisition, simulation mode, waveform and spectrogram, 3D and 2D
 mechanical drum, STA/LTA detection and alerts, recording with SAC/miniSEED/CSV export and import,
 sonification, USGS catalogue, maps and tentative matching, settings, Windows and Linux packaging.
+
+* Drum turns the other way by default, free camera movement, needle centering, clearer paper lines.
+* Fixed newly written trace being invisible in some 3D drum views.
+* Spectrogram sensitivity control and waveform colour menu.
+* Map: states, counties, lakes, rivers, place names and a recent-earthquake list.
+* Fixed crashes on Windows consoles and at process exit.

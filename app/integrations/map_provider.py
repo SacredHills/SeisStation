@@ -8,6 +8,11 @@ def basemap_path():
     return asset_path("maps", "world_countries_50m.geojson")
 
 
+def detail_path():
+    """State, county, lake and river outlines plus place names (tools/make_basemap.py)."""
+    return asset_path("maps", "detail.json")
+
+
 def provider_config(map_settings: dict) -> dict:
     url = map_settings["tile_url"].strip()
     use = bool(map_settings["use_online_tiles"]) and url.startswith("https://") and "{z}" in url
