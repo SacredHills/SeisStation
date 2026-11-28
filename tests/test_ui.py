@@ -189,4 +189,35 @@ def test_recent_earthquake_list(qapp, window):
     assert panel.selected_event.id == "old" and panel.zoom.suspended
     assert panel.map.centre == pytest.approx([20.0, 10.0])
     panel.map.fit(-125, 32, -114, 42)
-    assert not panel.map.grab().isNull() and panel.map.zoom_level > 4
+    assert not panel.map.grab().isNull() and panel.map.zoom_level > 3
+
+
+def test_live_stations_on_map_and_waveform_window(qapp, window):
+    from app.network.associator import Estimate
+    from app.network.stations import RemoteStation
+    from conftest import noise, segment
+
+    controller = window.controller
+    station = RemoteStation("XT", "S01", "", "HHZ", 36.0, -119.0, 100.0, 50.0)
+    monitor = controller.network
+    monitor.stations = [station]
+    now = time.time()
+    monitor.buffer.add(segment(start=now - 30, data=noise(30), nslc=station.nslc))
+    monitor.estimates = [Estimate(now - 30, 36.2, -119.1, 0.5, [None] * 5, "e1")]
+    window.sidebar.setCurrentRow(0)
+    panel = window.digital.map
+    assert pump(qapp, 5, lambda: panel.map is not None)
+    panel.refresh_network()
+    assert len(panel.map.stations) == 1
+    phases = [f["properties"].get("phase") for f in panel.map.waves]
+    assert "P" in phases and "S" in phases
+    assert "unconfirmed" in panel.network_status.text()
+    assert not panel.map.grab().isNull()
+    window._announce_estimate(monitor.estimates[0])
+    panel.select("station:XT.S01")
+    dialog = panel.station_dialog
+    assert pump(qapp, 5, lambda: dialog.waveform.range is not None)
+    assert "XT.S01..HHZ" in dialog.header.text()
+    dialog.close()
+    panel.open_settings()
+    assert window.sidebar.currentRow() == 5

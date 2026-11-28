@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import time
 
 from PySide6.QtCore import QByteArray, QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QIcon
@@ -9,6 +10,7 @@ from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QMainWindow, Q
                                QSystemTrayIcon, QVBoxLayout, QWidget)
 
 from app.acquisition.simulation import KINDS
+from app.network.associator import travel_time
 from app.notifications.desktop_alerts import DesktopAlerts
 from app.notifications.sound_alerts import SoundAlerts
 from app.ui import theme
@@ -21,12 +23,13 @@ from app.ui.detection_settings import DetectionPage
 from app.ui.digital_mode import DigitalMode
 from app.ui.drum_mode import DrumMode
 from app.ui.event_history import EventHistory
-from app.ui.general_settings import (AlertsPage, GeneralPage, SectionPage, SettingsView, StoragePage,
-                                     UsgsPage)
+from app.ui.general_settings import (AlertsPage, GeneralPage, NetworkPage, SectionPage, SettingsView,
+                                     StoragePage, UsgsPage)
 from app.ui.navigation import Header, Sidebar
 from app.ui.recording_manager import RecordingsPage
 from app.ui.widgets import Background, button, error
 from app.utilities.platform_utils import asset_path
+from app.utilities.unit_conversion import haversine_km
 
 log = logging.getLogger(__name__)
 
@@ -80,11 +83,13 @@ class MainWindow(QMainWindow):
         pages = [GeneralPage(controller),
                  ConnectionPage(controller, self.connect_station, self.disconnect_station),
                  SectionPage(controller, "station"), SectionPage(controller, "waveform"),
-                 SectionPage(controller, "spectrogram"), SectionPage(controller, "map"), UsgsPage(controller),
+                 SectionPage(controller, "spectrogram"), SectionPage(controller, "map"),
+                 NetworkPage(controller), UsgsPage(controller),
                  DetectionPage(controller), AlertsPage(controller, self.sounds.play, self.sounds.stop),
                  CalibrationPage(controller), SectionPage(controller, "recording"),
                  SectionPage(controller, "audio"), StoragePage(controller), AppearancePage(controller)]
         self.settings_view = SettingsView(pages)
+        self.digital.map.open_settings_page = self.open_settings
         self.stack = QStackedWidget()
         for page in (self.digital, self.drum, self.events, self.recordings, self.audio, self.settings_view):
             self.stack.addWidget(page)
@@ -249,6 +254,10 @@ class MainWindow(QMainWindow):
                 self.digital.map.refresh(True)
         elif topic in ("event_start", "event_end", "events_changed"):
             self.digital.refresh_events()
+        elif topic == "network_estimate":
+            estimate, new = payload
+            if new:
+                self._announce_estimate(estimate)
         elif topic == "usgs":
             self.digital.map.refresh(True)
             self.settings_view.pages["usgs"].refresh()
@@ -258,6 +267,18 @@ class MainWindow(QMainWindow):
             self.recordings.refresh()
         self.events.topic(topic)
         self.update_status()
+
+    def _announce_estimate(self, estimate) -> None:
+        station = self.controller.station()
+        if not self.settings.get("network", "notify") or not station.has_coordinates:
+            return
+        distance = haversine_km(station.latitude, station.longitude, estimate.latitude, estimate.longitude)
+        wait = estimate.origin + float(travel_time(distance, "S")) - time.time()
+        arrival = (f"S waves are predicted at your station in about {wait:.0f} s." if wait > 0
+                   else "S waves are predicted to have passed your station already.")
+        self.show_notification("Possible earthquake (automatic estimate)",
+                               f"About {distance:,.0f} km away, from {estimate.stations} stations. {arrival} "
+                               "Unconfirmed; not an official warning.")
 
     def update_status(self) -> None:
         self.header.update_status(self.controller)

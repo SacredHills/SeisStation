@@ -10,4 +10,7 @@ sonification, USGS catalogue, maps and tentative matching, settings, Windows and
 * Fixed newly written trace being invisible in some 3D drum views.
 * Spectrogram sensitivity control and waveform colour menu.
 * Map: states, counties, lakes, rivers, place names and a recent-earthquake list.
+* Live professional stations on the map with waveform view, automatic earthquake estimates and expanding
+  P/S wave circles.
+* Optional left-edge needle start; close-up view no longer follows the needle.
 * Fixed crashes on Windows consoles and at process exit.

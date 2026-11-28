@@ -118,3 +118,14 @@ jobs:
           python-version: "3.13"
       - run: pip install requests==2.34.2
       - run: python tools/live_usgs_check.py
+
+  live-network:
+    runs-on: ubuntu-22.04
+    continue-on-error: true   # depends on external services
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt
+      - run: python tools/live_network_check.py

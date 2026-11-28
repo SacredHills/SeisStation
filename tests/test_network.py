@@ -1,0 +1,198 @@
+"""Station selection, picking, locating and the monitor, with synthetic data."""
+import socket
+import threading
+import time
+
+import numpy as np
+import pytest
+
+from app.app_config import defaults
+from app.integrations import map_data
+from app.models.station import Station
+from app.network import associator
+from app.network.monitor import NetworkMonitor
+from app.network.picker import Picker
+from app.network.seedlink import NetworkSource
+from app.network.stations import RemoteStation, StationError, choose, parse_station_text
+from app.utilities.unit_conversion import haversine_km
+from conftest import noise, segment, wait_for
+
+HEADER = ("#Network|Station|Location|Channel|Latitude|Longitude|Elevation|Depth|Azimuth|Dip|"
+          "SensorDescription|Scale|ScaleFreq|ScaleUnits|SampleRate|StartTime|EndTime\n")
+HOME = Station("AM", "R0000", "00", 36.5, -119.5)
+
+
+def line(sta, cha, lat, lon, loc=""):
+    return f"CI|{sta}|{loc}|{cha}|{lat}|{lon}|0|0|0|-90|x|1|1|m/s|100.0|2010-01-01T00:00:00|\n"
+
+
+def ring(count=16):
+    rng = np.random.default_rng(4)
+    return [RemoteStation("XT", f"S{i:02}", "", "HHZ", 36.5 + rng.uniform(-1.8, 1.8),
+                          -119.5 + rng.uniform(-2.2, 2.2), 100.0, 10.0 * i) for i in range(count)]
+
+
+def test_station_text_keeps_one_best_vertical_channel():
+    text = HEADER + line("AAA", "EHZ", 36, -119) + line("AAA", "HHZ", 36, -119) + line("AAA", "HHN", 36, -119) \
+        + line("BBB", "BHZ", 37, -120, "10") + line("BBB", "BHZ", 37, -120, "00") + "garbage|line\n"
+    found = parse_station_text(text, 36.0, -119.0)
+    assert [(s.code, s.channel, s.location) for s in found] == [("AAA", "HHZ", ""), ("BBB", "BHZ", "00")]
+    assert found[0].distance_km == pytest.approx(0)
+    with pytest.raises(StationError):
+        parse_station_text("<html>error</html>", 0, 0)
+
+
+def test_choice_is_spread_out():
+    cluster = [RemoteStation("CI", f"C{i}", "", "HHZ", 36.0 + i * 0.001, -119.0, 100, i) for i in range(20)]
+    far = [RemoteStation("CI", f"F{i}", "", "HHZ", 36.0 + i, -117.0, 100, 200 + i) for i in range(1, 4)]
+    picked = choose(cluster + far, 6, 400)
+    assert len(picked) == 6 and {"F1", "F2", "F3"} <= {s.code for s in picked}
+
+
+def test_picker_finds_onset_once():
+    rate = 100.0
+    data = noise(90, rate)
+    data[6000:6600] += noise(6, rate, 2000, seed=3)
+    picker = Picker(5.0)
+    picks = []
+    for i in range(0, len(data), 100):
+        picks += picker.process(segment(start=1000 + i / rate, data=data[i:i + 100]))
+    assert len(picks) == 1 and picks[0] == pytest.approx(1060.0, abs=0.3)
+
+
+def picks_for(stations, latitude, longitude, origin, reach=400, jitter=0.4, seed=2):
+    rng = np.random.default_rng(seed)
+    out = []
+    for s in stations:
+        d = haversine_km(latitude, longitude, s.latitude, s.longitude)
+        if d < reach:
+            t = origin + float(associator.travel_time(d)) + rng.normal(0, jitter)
+            out.append(associator.Pick(s.key, s.latitude, s.longitude, t))
+    return out
+
+
+def active(stations):
+    return [(s.key, s.latitude, s.longitude) for s in stations]
+
+
+def test_locates_a_synthetic_source_despite_a_stray_pick():
+    stations = ring()
+    picks = picks_for(stations, 36.9, -119.0, 5000.0)
+    picks.append(associator.Pick("XT.BAD", 36.0, -120.0, 4985.0))
+    found = associator.locate(picks, active(stations), 5)
+    assert haversine_km(36.9, -119.0, found.latitude, found.longitude) < 15
+    assert found.origin == pytest.approx(5000.0, abs=2.0)
+    assert all(p.station != "XT.BAD" for p in found.picks)
+
+
+def test_unrelated_triggers_give_no_estimate():
+    stations = ring()
+    rng = np.random.default_rng(9)
+    false = 0
+    for _ in range(40):
+        picks = [associator.Pick(s.key, s.latitude, s.longitude, rng.uniform(0, 100))
+                 for s in rng.choice(np.array(stations, dtype=object), 8, replace=False)]
+        false += associator.locate(picks, active(stations), 5) is not None
+    assert false <= 1
+    assert associator.locate(picks_for(stations, 36.9, -119.0, 0.0)[:4], active(stations), 5) is None
+
+
+def test_wave_radius_grows_and_ends():
+    p = [associator.wave_radius_km(t, "P") for t in (0, 10, 30, 60)]
+    assert p == sorted(p) and p[0] == 0 and 300 < p[-1] < 500
+    assert associator.wave_radius_km(60, "S") < p[-1]
+    assert associator.wave_radius_km(5000, "P") is None
+    waves = map_data.wave_geojson([(36.0, -119.0, 100.0, "estimate")], 140.0, associator.wave_radius_km)
+    assert [f["properties"].get("phase") for f in waves["features"]] == ["P", "S", None]
+    assert map_data.wave_geojson([(36.0, -119.0, 100.0, "usgs")], 9000.0,
+                                 associator.wave_radius_km)["features"] == []
+
+
+class _Source:
+    def __init__(self, stations, callback, host, port):
+        self.callback, self.message = callback, ""
+
+    def start(self):
+        pass
+
+    def stop(self):
+        pass
+
+
+def test_monitor_estimates_once_from_streamed_waveforms():
+    stations = ring()
+    now = [2000.0]
+    announced = []
+    config = {**defaults()["network"], "max_stations": 16}
+    monitor = NetworkMonitor(lambda: config, lambda: HOME, lambda e, new: announced.append(new),
+                             clock=lambda: now[0], fetch=lambda *a: stations, source_factory=_Source)
+    monitor.start()
+    assert wait_for(lambda: monitor.source is not None, 20)
+    origin = 2040.0
+    onsets = {p.station: p.time for p in picks_for(stations, 36.9, -119.0, origin, jitter=0.05)}
+    for second in range(110):
+        for i, s in enumerate(stations):
+            data = noise(1, seed=1000 * i + second)
+            start = 2000.0 + second
+            onset = onsets.get(s.key)
+            if onset is not None:
+                k = int(max(0, (onset - start) * 100))
+                if k < 100 and start < onset + 8:
+                    data[k:] += noise(1, amplitude=3000, seed=i)[k:]
+            monitor._segment("stations", segment(start=start, data=data, nslc=s.nslc, source="stations"))
+        now[0] = 2001.0 + second
+        monitor.tick()
+    estimates = monitor.current_estimates()
+    states = {state for _, state, _ in monitor.station_states()}
+    monitor.add_home_segment(segment(start=2110.0, data=noise(1), nslc="AM.R0000.00.EHZ"))
+    monitor.stop()
+    assert len(estimates) == 1 and announced.count(True) == 1
+    assert haversine_km(36.9, -119.0, estimates[0].latitude, estimates[0].longitude) < 20
+    assert estimates[0].origin == pytest.approx(origin, abs=3)
+    assert states <= {"live", "triggered", "silent"}
+
+
+def test_monitor_needs_station_coordinates():
+    monitor = NetworkMonitor(lambda: defaults()["network"], lambda: Station("AM", "R0000", "00"))
+    monitor.start()
+    assert not monitor.running and "latitude" in monitor.status
+
+
+def test_multi_station_handshake_against_a_server():
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(1)
+    commands = []
+
+    def serve():
+        connection, _ = server.accept()
+        buffered = b""
+        with connection:
+            while True:
+                chunk = connection.recv(100)
+                if not chunk:
+                    return
+                buffered += chunk
+                while b"\r" in buffered:
+                    command, buffered = buffered.split(b"\r", 1)
+                    command = command.decode().strip()
+                    commands.append(command)
+                    if command == "HELLO":
+                        connection.sendall(b"SeedLink v3.1 (test)\r\nTest\r\n")
+                    elif command == "END":
+                        time.sleep(1.0)
+                        return
+                    else:
+                        connection.sendall(b"ERROR\r\n" if "NOPE" in command else b"OK\r\n")
+
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    stations = [RemoteStation("CI", "AAA", "", "HHZ", 0, 0), RemoteStation("CI", "NOPE", "", "HHZ", 0, 0),
+                RemoteStation("US", "BBB", "00", "BHZ", 0, 0)]
+    source = NetworkSource(stations, lambda *_: None, "127.0.0.1", server.getsockname()[1], timeout=3)
+    source.start()
+    assert wait_for(lambda: "END" in commands, 5)
+    source.stop()
+    server.close()
+    assert commands == ["HELLO", "STATION AAA CI", "SELECT HHZ.D", "DATA", "STATION NOPE CI",
+                        "STATION BBB US", "SELECT 00BHZ.D", "DATA", "END"]

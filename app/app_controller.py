@@ -19,6 +19,7 @@ from app.database.database import Database
 from app.database.repositories import Repositories
 from app.integrations.usgs_client import UsgsClient, UsgsError
 from app.integrations.usgs_service import UsgsService
+from app.network.monitor import NetworkMonitor
 from app.models.calibration_profile import CalibrationProfile
 from app.models.station import Station
 from app.notifications.notification_manager import NotificationManager
@@ -55,7 +56,9 @@ class AppController:
         self.detector = EventDetector(self.settings.section("detection"), self._detector_event)
         self._pending_detection: dict | None = None
         self._cancelled: set[int] = set()
-        self.acquisition.consumers += [self.recorder.submit, self._detect]
+        self.network = NetworkMonitor(lambda: self.settings.section("network"), self.station,
+                                      lambda estimate, new: self.publish("network_estimate", (estimate, new)))
+        self.acquisition.consumers += [self.recorder.submit, self._detect, self._share_with_network]
         self.acquisition.tickers += [self._tick]
         self.notifications = NotificationManager(self.repos.alerts, self.settings)
         self.usgs = UsgsService(self.repos.usgs, self.settings, usgs_client, self._usgs_updated)
@@ -119,9 +122,25 @@ class AppController:
             self.buffer.memory_limit = self.settings.get("general", "memory_limit_mb") * 1024 * 1024
         if section == "storage":
             self.db.backups_to_keep = self.settings.get("storage", "backups_to_keep")
+        restart = {"enabled", "radius_km", "max_stations", "trigger_ratio", "server", "port", "station_url"}
+        moved = section == "station" and {"latitude", "longitude"} & set(keys)
+        if (section == "network" and restart & set(keys)) or (moved and self.settings.get("network", "enabled")):
+            self.apply_network()
         self.publish("settings", (section, keys))
 
     _reconfigure_detector = False
+
+    # ---- live stations ---------------------------------------------------
+    def apply_network(self) -> None:
+        """Start, restart or stop following other stations according to the settings."""
+        if self.settings.get("network", "enabled"):
+            self.network.start()
+        else:
+            self.network.stop()
+
+    def _share_with_network(self, segments) -> None:
+        for seg in segments:
+            self.network.add_home_segment(seg)
 
     # ---- connection ------------------------------------------------------
     def connect_station(self) -> None:
@@ -309,6 +328,7 @@ class AppController:
         self.publish("events_changed", None)
 
     def shutdown(self) -> None:
+        self.network.stop()
         if self._closed:
             return
         self._closed = True

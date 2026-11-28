@@ -32,10 +32,27 @@ recording.
   in (offline, from Natural Earth). The **Recent earthquakes** list under the map shows the newest first:
   click to show one on the map, double-click for details. Online tiles are optional (Settings → Map); respect the provider's policy.
 
+## Live stations and wave circles
+
+Set your station's latitude and longitude, then tick **Live stations** above the map. The app streams the
+vertical channel of open professional stations nearby (from `rtserve.earthscope.org`) and shows them on the
+map: green is delivering data, yellow has just detected a sudden signal, grey is silent. Click a station for
+its live waveform and spectrogram. Other stations' data are not recorded.
+
+When enough stations (5 by default) trigger in a pattern consistent with one source, the map marks a
+**possible earthquake** and draws predicted P (blue) and S (orange) wave fronts as expanding circles.
+Recent USGS reports (last 10 minutes) get solid circles; estimates are dashed.
+
+Estimates are automatic and unconfirmed, have no magnitude, assume a 10 km depth, can miss events and can be
+wrong (for example blasts, or distant earthquakes placed nearby). Data arrive with some delay. **This is not
+an earthquake early warning system.** Settings → Live Stations sets the radius, station count and thresholds.
+
 ## Mechanical Drum
 
 One revolution takes 60/RPM seconds and the stylus advances along the paper by the set amount. A full sheet
-is replaced by a new one. Position depends on UTC time, so the drum cannot drift from the data. The pen is
+is replaced by a new one. Position depends on UTC time, so the drum cannot drift from the data. To have the
+needle begin at the left instead, set **Where the needle starts** to *left edge*; a new sheet then starts when
+data first arrive and whenever the speed or paper size changes. The pen is
 lifted where there are no data. The front of the drum moves up (**Rotation** reverses it). In 3D, drag to
 turn the camera, right-drag (or middle-drag, or Shift-drag) to move it, and scroll to zoom; in 2D, drag to
 move and scroll to zoom. **Center needle** puts the stylus in the middle and **Keep needle centered** holds

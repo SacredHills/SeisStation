@@ -143,6 +143,14 @@ class StoragePage(SectionPage):
         self.worker.run(self.controller.db.backup, done)
 
 
+class NetworkPage(SectionPage):
+    section = "network"
+    intro = ("Streams open, near real-time data from professional stations around your station, shows them "
+             "on the map and estimates where a sudden shared signal came from. Estimates are automatic, "
+             "unconfirmed, carry no magnitude and can be wrong. This is not an earthquake early warning "
+             "system. Data: EarthScope Data Services and the contributing seismic networks.")
+
+
 class SettingsView(QWidget):
     def __init__(self, pages: list[QWidget], parent=None):
         super().__init__(parent)

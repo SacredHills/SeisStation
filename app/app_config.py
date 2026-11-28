@@ -123,6 +123,20 @@ SCHEMA: dict[str, tuple[str, tuple[Field, ...]]] = {
         _f("renderer", "Map renderer", "auto", choices=("auto", "maplibre", "basic"),
            help="Takes effect after restart."),
     )),
+    "network": ("Live Stations", (
+        _f("enabled", "Follow nearby professional stations", False,
+           help="Streams open real-time data from EarthScope (USGS and regional networks)."),
+        _f("radius_km", "Search radius around your station (km)", 400.0, lo=50, hi=1500),
+        _f("max_stations", "Number of stations", 30, lo=5, hi=80),
+        _f("min_stations", "Stations needed to estimate an earthquake", 5, lo=4, hi=12,
+           help="Fewer finds smaller events but gives more false estimates."),
+        _f("trigger_ratio", "Station trigger threshold (STA/LTA)", 5.0, lo=2.5, hi=30),
+        _f("show_waves", "Draw expanding wave circles", True),
+        _f("notify", "Desktop notification for a new estimate", True),
+        _f("server", "SeedLink server", "rtserve.earthscope.org"),
+        _f("port", "SeedLink port", 18000, lo=1, hi=65535),
+        _f("station_url", "Station web service", "https://service.earthscope.org/fdsnws/station/1/query"),
+    )),
     "usgs": ("USGS", (
         _f("enabled", "Retrieve USGS earthquake data", True),
         _f("feed", "Recent feed", "2.5_day", choices=(

@@ -18,7 +18,7 @@ PyInstaller, Inno Setup, .deb and AppImage scripts; GitHub Actions workflow; doc
 
 ## Tests performed (locally on Ubuntu 24.04, Python 3.13, virtual display with software OpenGL)
 
-* `pytest`: 136 tests pass. They include real UDP sockets, a SeedLink test server (also read by ObsPy's
+* `pytest`: 148 tests pass. They include real UDP sockets, a SeedLink test server (also read by ObsPy's
   client), spectrogram accuracy on known tones, detection, calibration, drum mapping, SAC round trips,
   recording recovery, database, USGS parsing of synthetic documents, and off-screen interface tests.
 * `--selftest` from source, from the PyInstaller bundle and from the installed `.deb`.
@@ -45,6 +45,12 @@ PyInstaller, Inno Setup, .deb and AppImage scripts; GitHub Actions workflow; doc
 | 27 | Settings persist | Tested |
 | 28 | Responsive | One hour × 7 channels: drum frame ≈0.1 ms, heavy processing off the UI thread. No long soak test |
 | 29–30 | Mode switching, error handling | Tested |
+
+## Added after the specification: live stations and wave estimates
+
+Tested with synthetic data (picking, locating, monitor, SeedLink handshake, map drawing). The `live-network`
+workflow job checks the real EarthScope services. Detection quality on real earthquakes, and the false
+estimate rate with real noise, are **not yet measured**.
 
 ## Platform compatibility
 

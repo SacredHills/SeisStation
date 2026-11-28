@@ -92,6 +92,7 @@ def run(argv: list[str] | None = None) -> int:
         QMessageBox.warning(window, APP_NAME, "The database was damaged and has been restored from a backup:\n"
                                               f"{controller.db.recovered_from}")
     controller.usgs.start()
+    controller.apply_network()
     if args.simulate or controller.settings.get("general", "autoconnect"):
         window.connect_station()
     try:

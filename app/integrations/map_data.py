@@ -58,6 +58,49 @@ def radius_circle(latitude: float, longitude: float, radius_km: float, points: i
         {"type": "Feature", "properties": {}, "geometry": {"type": "LineString", "coordinates": ring}}]}
 
 
+STATION_COLORS = {"triggered": "#facc15", "live": "#34d399", "silent": "#6b7280"}
+WAVE_COLORS = {"P": "#38bdf8", "S": "#fb923c"}
+
+
+def station_geojson(states: list) -> dict:
+    """``states`` is a list of (station, state, delay seconds) from the station monitor."""
+    features = []
+    for station, state, delay in states:
+        text = f"{station.key} · {station.channel} · {station.distance_km:,.0f} km away\n"
+        text += "no data yet" if delay is None else f"data {delay:,.0f} s behind real time"
+        if state == "triggered":
+            text += "\nsudden signal detected"
+        features.append({"type": "Feature",
+                         "geometry": {"type": "Point", "coordinates": [station.longitude, station.latitude]},
+                         "properties": {"id": f"station:{station.key}", "color": STATION_COLORS[state],
+                                        "state": state, "summary": text}})
+    return {"type": "FeatureCollection", "features": features}
+
+
+def wave_geojson(sources: list, now: float, radius_of) -> dict:
+    """Wave fronts of recent sources.
+
+    ``sources`` are (latitude, longitude, origin time, "estimate" or "usgs");
+    ``radius_of(elapsed, phase)`` gives km, or None once out of range.
+    """
+    features = []
+    for latitude, longitude, origin, kind in sources:
+        drawn = False
+        for phase, color in WAVE_COLORS.items():
+            radius = radius_of(now - origin, phase)
+            if radius is None or radius <= 0:
+                continue
+            ring = radius_circle(latitude, longitude, radius)["features"][0]
+            ring["properties"] = {"phase": phase, "source": kind, "color": color, "radius_km": radius}
+            features.append(ring)
+            drawn = True
+        if drawn or 0 <= now - origin < 60:
+            features.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": [longitude, latitude]},
+                             "properties": {"source": kind,
+                                            "color": "#f43f5e" if kind == "estimate" else "#ffffff"}})
+    return {"type": "FeatureCollection", "features": features}
+
+
 def radius_bounds(latitude: float, longitude: float, radius_km: float) -> tuple:
     dlat = math.degrees(radius_km / EARTH_RADIUS_KM)
     dlon = min(180.0, dlat / max(0.05, math.cos(math.radians(latitude))))

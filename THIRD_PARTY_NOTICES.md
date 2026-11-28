@@ -13,6 +13,7 @@ several have copyleft terms that affect how the application may be licensed.
 | SQLAlchemy | MIT |
 | Requests | Apache-2.0 |
 | lxml, psutil | BSD-3-Clause |
+| Live station data and metadata | EarthScope Data Services and the contributing seismic networks (open data) |
 | MapLibre GL JS | BSD-3-Clause (`assets/maps/MAPLIBRE_LICENSE.txt`) |
 | Natural Earth map data (countries, states, counties, lakes, rivers, place names) | Public domain |
 | Python | PSF licence |

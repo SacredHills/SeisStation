@@ -103,8 +103,22 @@ function init(config, basemap, detail) {
       map.addSource("circle", { type: "geojson", data: empty });
       map.addSource("events", { type: "geojson", data: empty });
       map.addSource("station", { type: "geojson", data: empty });
+      map.addSource("others", { type: "geojson", data: empty });
+      map.addSource("waves", { type: "geojson", data: empty });
       map.addLayer({ id: "circle", type: "line", source: "circle",
                      paint: { "line-color": "#7c6cf2", "line-width": 1.5, "line-dasharray": [3, 2] } });
+      ["estimate", "usgs"].forEach((kind) => map.addLayer({
+        id: "waves-" + kind, type: "line", source: "waves",
+        filter: ["all", ["==", ["geometry-type"], "LineString"], ["==", ["get", "source"], kind]],
+        paint: Object.assign({ "line-color": ["get", "color"], "line-width": 2.5 },
+                             kind === "estimate" ? { "line-dasharray": [3, 2] } : {}) }));
+      map.addLayer({ id: "others", type: "circle", source: "others",
+                     paint: { "circle-radius": ["case", ["==", ["get", "state"], "triggered"], 8, 5],
+                              "circle-color": ["get", "color"], "circle-stroke-width": 1.5,
+                              "circle-stroke-color": "#0b1220" } });
+      map.addLayer({ id: "origins", type: "circle", source: "waves", filter: ["==", ["geometry-type"], "Point"],
+                     paint: { "circle-radius": 7, "circle-color": "rgba(0,0,0,0)", "circle-stroke-width": 3,
+                              "circle-stroke-color": ["get", "color"] } });
       map.addLayer({ id: "events", type: "circle", source: "events",
                      paint: { "circle-radius": ["get", "radius"], "circle-color": ["get", "color"],
                               "circle-opacity": 0.75, "circle-stroke-width": 1, "circle-stroke-color": "#ffffff" } });
@@ -114,13 +128,15 @@ function init(config, basemap, detail) {
       map.addLayer({ id: "station", type: "circle", source: "station",
                      paint: { "circle-radius": 7, "circle-color": "#2f6fed", "circle-stroke-width": 3,
                               "circle-stroke-color": "#ffffff" } });
-      map.on("click", "events", (e) => tell("select", e.features[0].properties.id));
-      map.on("mousemove", "events", (e) => {
-        map.getCanvas().style.cursor = "pointer";
-        if (!popup) popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false });
-        popup.setLngLat(e.features[0].geometry.coordinates).setText(e.features[0].properties.summary).addTo(map);
+      ["events", "others"].forEach((layer) => {
+        map.on("click", layer, (e) => tell("select", e.features[0].properties.id));
+        map.on("mousemove", layer, (e) => {
+          map.getCanvas().style.cursor = "pointer";
+          if (!popup) popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false });
+          popup.setLngLat(e.features[0].geometry.coordinates).setText(e.features[0].properties.summary).addTo(map);
+        });
+        map.on("mouseleave", layer, () => { map.getCanvas().style.cursor = ""; if (popup) popup.remove(); });
       });
-      map.on("mouseleave", "events", () => { map.getCanvas().style.cursor = ""; if (popup) popup.remove(); });
       ready = true;
       tell("ready");
     });
@@ -139,6 +155,11 @@ function setData(events, station, circle, selected) {
   map.getSource("station").setData(station);
   map.getSource("circle").setData(circle);
   map.setFilter("selected", ["==", ["get", "id"], selected || ""]);
+}
+function setNetwork(stations, waves) {
+  if (!ready) return;
+  map.getSource("others").setData(stations);
+  map.getSource("waves").setData(waves);
 }
 function fit(w, s, e, n) { if (ready) map.fitBounds([[w, s], [e, n]], { padding: 30, maxZoom: 9, duration: 600 }); }
 tell("page");

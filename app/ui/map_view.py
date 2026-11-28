@@ -9,15 +9,18 @@ import time
 
 import shiboken6
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QLabel, QSplitter, QStackedLayout, QTabBar,
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen, QPolygonF
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QLabel, QSplitter, QStackedLayout, QTabBar,
                                QVBoxLayout, QWidget)
 
 from app import REPO_URL, USER_AGENT
 from app.app_config import SCHEMA
 from app.integrations import map_data
 from app.integrations.map_provider import basemap_path, detail_path, provider_config
+from app.network.associator import wave_radius_km
+from app.network.monitor import ESTIMATE_LIFETIME
 from app.ui.event_details import UsgsEventDialog
+from app.ui.station_view import StationDialog
 from app.ui.widgets import SettingEditor, SortItem, Table, button, row
 from app.utilities.platform_utils import asset_path, data_dir
 from app.utilities.time_utils import iso
@@ -65,6 +68,7 @@ class BasicMap(QWidget):
         self.centre = [0.0, 15.0]
         self.scale = 2.0                       # pixels per degree
         self.events, self.station, self.circle, self.selected_id = [], None, [], ""
+        self.stations, self.waves = [], []
         self._drag = None
         self._paths: list[QPainterPath] = []
         self.attribution = "Made with Natural Earth (basic map)"
@@ -143,6 +147,10 @@ class BasicMap(QWidget):
         self.selected_id = selected
         self.update()
 
+    def set_network(self, stations: dict, waves: dict) -> None:
+        self.stations, self.waves = stations["features"], waves["features"]
+        self.update()
+
     def fit(self, west, south, east, north) -> None:
         self.centre = [(west + east) / 2, (south + north) / 2]
         self.scale = max(0.5, min(self.width() / max(east - west, 0.5), self.height() / max(north - south, 0.5)))
@@ -181,6 +189,14 @@ class BasicMap(QWidget):
         if self.circle:
             painter.setPen(QPen(QColor("#7c6cf2"), 1.5, Qt.PenStyle.DashLine))
             painter.drawPolyline([self.project(*c) for c in self.circle])
+        self._draw_waves(painter)
+        for feature in self.stations:
+            point = self.project(*feature["geometry"]["coordinates"])
+            painter.setPen(QPen(QColor("#0b1220"), 1))
+            painter.setBrush(QColor(feature["properties"]["color"]))
+            size = 9 if feature["properties"]["state"] == "triggered" else 6
+            painter.drawPolygon(QPolygonF([point + QPointF(0, -size), point + QPointF(size, size * 0.75),
+                                           point + QPointF(-size, size * 0.75)]))
         for feature in self.events:
             p = feature["properties"]
             point = self.project(*feature["geometry"]["coordinates"])
@@ -196,7 +212,28 @@ class BasicMap(QWidget):
         painter.setPen(QColor("#9aa4b8"))
         painter.drawText(8, self.height() - 8, self.attribution)
 
+    def _draw_waves(self, painter) -> None:
+        for feature in self.waves:
+            p, shape = feature["properties"], feature["geometry"]
+            if shape["type"] == "Point":
+                centre = self.project(*shape["coordinates"])
+                painter.setPen(QPen(QColor(p["color"]), 3))
+                painter.drawLine(centre + QPointF(-7, -7), centre + QPointF(7, 7))
+                painter.drawLine(centre + QPointF(-7, 7), centre + QPointF(7, -7))
+                continue
+            style = Qt.PenStyle.DashLine if p["source"] == "estimate" else Qt.PenStyle.SolidLine
+            painter.setPen(QPen(QColor(p["color"]), 2.5, style))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            points = [self.project(*c) for c in shape["coordinates"]]
+            for a, b in zip(points, points[1:]):
+                if abs(a.x() - b.x()) < self.scale * 180:      # not across the map seam
+                    painter.drawLine(a, b)
+
     def _hit(self, position):
+        for feature in reversed(self.stations):
+            point = self.project(*feature["geometry"]["coordinates"])
+            if (point - position).manhattanLength() <= 12:
+                return feature["properties"]
         for feature in reversed(self.events):
             point = self.project(*feature["geometry"]["coordinates"])
             if (point - position).manhattanLength() <= feature["properties"]["radius"] + 4:
@@ -337,6 +374,9 @@ class WebMap(QWidget):
         self._queue("data", f"setData({json.dumps(events)},{json.dumps(station)},{json.dumps(circle)},"
                             f"{json.dumps(selected)});")
 
+    def set_network(self, stations: dict, waves: dict) -> None:
+        self._queue("network", f"setNetwork({json.dumps(stations)},{json.dumps(waves)});")
+
     def fit(self, west, south, east, north) -> None:
         self._queue("fit", f"fit({west},{south},{east},{north});")
 
@@ -388,6 +428,15 @@ class MapView(QWidget):
         layout.addLayout(row(self.period, self.region))
         layout.addLayout(row(QLabel("Auto zoom"), self.zoom_editor,
                              button("Re-centre", self.recentre, tip="Resume automatic zoom now")))
+        self.live = self._network_toggle("Live stations", "enabled")
+        self.waves = self._network_toggle("Wave circles", "show_waves")
+        layout.addLayout(row(self.live, self.waves, button("Station settings…", self.open_settings)))
+        self.network_status = QLabel()
+        self.network_status.setWordWrap(True)
+        layout.addWidget(self.network_status)
+        self.open_settings_page = None
+        self.station_dialog = None
+        self.animation = QTimer(self, interval=500, timeout=self.refresh_network)
         self.stack = QStackedLayout()
         holder = QWidget()
         holder.setLayout(self.stack)
@@ -422,7 +471,70 @@ class MapView(QWidget):
         self.notice = ""
         QTimer.singleShot(0, self._create_map)
 
+    def _network_toggle(self, text: str, key: str) -> QCheckBox:
+        box = QCheckBox(text)
+        box.setChecked(self.settings.get("network", key))
+        box.toggled.connect(lambda on: self.settings.set("network", **{key: on}))
+        return box
+
+    def open_settings(self) -> None:
+        if self.open_settings_page:
+            self.open_settings_page("network")
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.animation.start()
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        self.animation.stop()
+
+    def wave_sources(self, now: float) -> list:
+        sources = [(e.latitude, e.longitude, e.origin, "estimate")
+                   for e in self.controller.network.current_estimates()]
+        for e in self.controller.repos.usgs.search(start=now - ESTIMATE_LIFETIME, limit=10):
+            sources.append((e.latitude, e.longitude, e.time, "usgs"))
+        return sources
+
+    def refresh_network(self) -> None:
+        """Update station markers and move the wave fronts."""
+        for box, key in ((self.live, "enabled"), (self.waves, "show_waves")):
+            box.blockSignals(True)
+            box.setChecked(self.settings.get("network", key))
+            box.blockSignals(False)
+        monitor = self.controller.network
+        now = time.time()
+        sources = self.wave_sources(now) if self.settings.get("network", "show_waves") else []
+        waves = map_data.wave_geojson(sources, now, wave_radius_km) if sources else {
+            "type": "FeatureCollection", "features": []}
+        if self.map is not None:
+            self.map.set_network(map_data.station_geojson(monitor.station_states()), waves)
+        lines = []
+        if self.settings.get("network", "enabled"):
+            lines.append(monitor.status)
+        for e in monitor.current_estimates()[-2:]:
+            lines.append(f"<span style='color:#f43f5e'><b>Possible earthquake</b></span> near "
+                         f"{e.latitude:.2f}, {e.longitude:.2f} at {iso(e.origin)[11:19]} UTC · automatic estimate "
+                         f"from {e.stations} stations, unconfirmed")
+        if waves["features"]:
+            lines.append(f"<span style='color:{map_data.WAVE_COLORS['P']}'>● P wave</span>  "
+                         f"<span style='color:{map_data.WAVE_COLORS['S']}'>● S wave</span>  "
+                         "dashed: estimate · solid: USGS report · positions are model predictions")
+        text = "<br>".join(lines)
+        if text != self.network_status.text():
+            self.network_status.setText(text)
+        self.network_status.setVisible(bool(text))
+
+    def show_station(self, key: str) -> None:
+        station = next((s for s, _, _ in self.controller.network.station_states() if s.key == key), None)
+        if station:
+            if self.station_dialog:
+                self.station_dialog.close()
+            self.station_dialog = StationDialog(self.controller, station, self)
+            self.station_dialog.show()
+
     def dispose(self) -> None:
+        self.animation.stop()
         if isinstance(self.map, WebMap):
             self.map.dispose()
 
@@ -450,6 +562,7 @@ class MapView(QWidget):
         self.stack.setCurrentWidget(widget)
         self.zoom.reset()
         self.refresh(True)
+        self.refresh_network()
 
     def _fall_back(self, reason: str) -> None:
         if isinstance(self.map, BasicMap):
@@ -476,6 +589,9 @@ class MapView(QWidget):
         self.refresh(True)
 
     def select(self, event_id: str) -> None:
+        if event_id.startswith("station:"):
+            self.show_station(event_id.split(":", 1)[1])
+            return
         self.selected_event = self.controller.repos.usgs.get(event_id)
         if self.settings.get("map", "auto_zoom") == "fit_selected":
             self.zoom.reset()      # choosing an event is a request to show it
