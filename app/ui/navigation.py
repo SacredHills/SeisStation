@@ -34,6 +34,10 @@ class Header(QWidget):
         super().__init__(parent)
         self.setObjectName("header")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        self.menu_button = button("☰", lambda: None, checkable=True,
+                                  tip="Show or hide the menu on the left (Ctrl+B)")
+        self.menu_button.setAccessibleName("Show or hide the menu")
+        self.menu_button.setChecked(True)
         title = QLabel("SeisStation")
         title.setObjectName("title")
         self.mode = QLabel()
@@ -56,6 +60,8 @@ class Header(QWidget):
         self.record_button = button("Record", record)
         self.ack_button = button("Acknowledge", acknowledge, tip="Silence the alert; recording continues")
         top = QHBoxLayout()
+        top.addWidget(self.menu_button)
+        top.addSpacing(8)
         top.addWidget(title)
         top.addSpacing(12)
         top.addWidget(self.mode)
@@ -69,6 +75,9 @@ class Header(QWidget):
         for widget in (self.connection, self.method, self.station, self.recording, self.alert):
             bottom.addWidget(widget)
             bottom.addSpacing(18)
+        policy = self.ack_button.sizePolicy()
+        policy.setRetainSizeWhenHidden(True)        # the header keeps its height when an alert starts
+        self.ack_button.setSizePolicy(policy)
         bottom.addWidget(self.ack_button)
         bottom.addStretch(1)
         bottom.addWidget(self.clock)

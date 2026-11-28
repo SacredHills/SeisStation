@@ -1,3 +1,5 @@
+import random
+
 import numpy as np
 import pytest
 from PySide6.QtGui import QImage
@@ -142,16 +144,23 @@ def test_stylus_follows_data_and_rests_in_gaps():
 def test_clock_follows_elapsed_time_not_frames():
     wall, mono = [1000.0], [0.0]
     clock = DrumClock(lambda: wall[0], lambda: mono[0])
-    first = clock.now(999.5)
-    for _ in range(3):                     # few, irregular frames
+
+    def step(end_behind=0.5):
         wall[0] += 3.3
         mono[0] += 3.3
-        later = clock.now(wall[0] - 0.5)
+        return clock.now(wall[0] - end_behind)
+    clock.now(999.5)
+    for _ in range(3):                     # few, irregular frames; the clock learns the packet length
+        first = step()
+    for _ in range(3):
+        later = step()
     assert later - first == pytest.approx(9.9)
-    wall[0] += 30
-    mono[0] += 30
-    assert clock.now(wall[0] - 40) - later == pytest.approx(30)       # keeps turning without data
-    assert clock.now(wall[0] - 20) == pytest.approx(later + 30)
+    end = wall[0] - 0.5
+    for _ in range(10):                    # the data stop; after a short wait the drum turns on alone
+        wall[0] += 3.3
+        mono[0] += 3.3
+        stalled = clock.now(end)
+    assert stalled > end + 5
 
 
 def test_playback_controller():
@@ -282,3 +291,48 @@ def test_left_edge_mode_starts_at_the_left_and_restarts_on_layout_change(qapp):
 def test_time_of_day_mode_is_unchanged():
     assert drum()["sheet_start"] == "time of day"
     assert geometry().first_revolution == 0
+
+
+@pytest.mark.parametrize("packet,latency,jitter,pc_error", [
+    (0.25, 0.1, 1.5, 0.0),      # UDP over uneven wifi
+    (0.25, 0.1, 0.0, 5.0),      # computer clock ahead of the instrument
+    (4.0, 1.0, 0.0, 0.0),       # SeedLink records
+    (10.0, 2.0, 1.0, -3.0),
+    (0.25, 0.1, 0.0, 300.0),
+])
+def test_live_needle_stays_on_the_data(packet, latency, jitter, pc_error):
+    """The stylus can only write where data exist; the drum must not run ahead of them."""
+    chance = random.Random(1)
+    now = [0.0]
+    clock = DrumClock(lambda: 1000 + now[0] + pc_error, lambda: now[0])
+    end, next_end, arrives, previous = None, 2.0 + packet, 2.0 + packet + latency, None
+    while now[0] < 180:
+        if now[0] >= arrives:
+            end = 1000 + next_end
+            next_end += packet
+            arrives = next_end + latency + chance.random() * jitter
+        t = clock.now(end)
+        if now[0] > 60:
+            assert t <= end + 0.5, now[0]                  # writing
+            assert 0 < t - previous < 0.05, now[0]         # always turning, never jumping
+            assert end - t < packet + latency + jitter + 2  # and not needlessly far behind
+        previous = t
+        now[0] += 0.033
+
+
+def test_drum_clock_recovers_after_an_outage():
+    now = [0.0]
+    clock = DrumClock(lambda: 1000 + now[0], lambda: now[0])
+    end, previous = None, None
+    while now[0] < 300:
+        if not 100 < now[0] < 200 and (end is None or 1000 + now[0] - 0.35 >= end):
+            end = 1000 + now[0] - 0.1
+        t = clock.now(end)
+        if previous is not None:
+            assert t >= previous
+        if 130 < now[0] < 200:
+            assert t - previous == pytest.approx(0.033)    # keeps turning without data
+        if now[0] > 230:
+            assert t <= end + 0.5 and end - t < 2
+        previous = t
+        now[0] += 0.033

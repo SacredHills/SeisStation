@@ -15,6 +15,8 @@ Data quality warning — hover for the reason), acquisition method, station, rec
 UTC time. *Digital* / *Mechanical Drum* switch views. Switching never interrupts acquisition, detection or
 recording.
 
+**☰** at the top left (or Ctrl+B) hides or shows the left menu.
+
 ## Digital Seismograph
 
 * **Window** presets from 10 s to 1 h, or *Custom*. Dragging or scrolling a live trace changes the window.
@@ -50,6 +52,9 @@ wrong (for example blasts, or distant earthquakes placed nearby). Data arrive wi
 an earthquake early warning system.** Settings → Live Stations sets the radius, station count and thresholds.
 
 ## Mechanical Drum
+
+Live, the drum runs just behind the newest data (further behind when data arrive in long or late packets),
+so the needle always has something to write. If data stop for 20 seconds the drum turns on with the pen lifted.
 
 The **Drum** button on the digital screen shows the drum above the waveform. It uses the same paper and
 settings, follows what that screen shows (live or replay), freezes with **Pause**, and has its own camera view.

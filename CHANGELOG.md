@@ -20,3 +20,6 @@ sonification, USGS catalogue, maps and tentative matching, settings, Windows and
 * A Drum button shows the drum above the waveform on the digital screen.
 * Map filter and zoom controls fold away behind a Map settings button.
 * Renamed to SeisStation. Existing settings and recordings carry over.
+* Alerts float over the bottom of the window instead of resizing the views, and resizing keeps the drum zoom.
+* The left menu can be hidden and shown.
+* Fixed the live needle stopping when data arrived unevenly, in long packets, or when the computer clock\n  differed from the instrument.\n

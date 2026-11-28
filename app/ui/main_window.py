@@ -5,7 +5,7 @@ import logging
 import time
 
 from PySide6.QtCore import QByteArray, QEvent, QObject, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QIcon
+from PySide6.QtGui import QAction, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QMainWindow, QMenu, QStackedWidget,
                                QSystemTrayIcon, QVBoxLayout, QWidget)
 
@@ -110,7 +110,9 @@ class MainWindow(QMainWindow):
             menu.addAction(text).triggered.connect(lambda _=False, k=kind: self.inject(k))
         self.inject_button.setMenu(menu)
         banner.addWidget(self.inject_button)
-        self.alert_banner = QWidget()
+        central = QWidget()
+        # floats over the bottom of the window, so an alert never moves or resizes the live views
+        self.alert_banner = QWidget(central)
         self.alert_banner.setObjectName("alertbanner")
         self.alert_banner.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         alert_layout = QHBoxLayout(self.alert_banner)
@@ -118,14 +120,14 @@ class MainWindow(QMainWindow):
         self.alert_text.setWordWrap(True)
         alert_layout.addWidget(self.alert_text, 1)
         alert_layout.addWidget(button("Acknowledge and silence", self.acknowledge))
+        self.alert_banner.hide()
+        central.installEventFilter(self)
 
-        central = QWidget()
         outer = QVBoxLayout(central)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
         outer.addWidget(self.header)
         outer.addWidget(self.simulation_banner)
-        outer.addWidget(self.alert_banner)
         body = QHBoxLayout()
         body.setSpacing(0)
         body.addWidget(self.sidebar)
@@ -147,6 +149,9 @@ class MainWindow(QMainWindow):
 
         self.sidebar.currentRowChanged.connect(self.show_page)
         self.header.mode_chosen.connect(self.sidebar.setCurrentRow)
+        self.header.menu_button.toggled.connect(self.show_menu)
+        QShortcut(QKeySequence("Ctrl+B"), self, activated=self.header.menu_button.toggle)
+        self.header.menu_button.setChecked(controller.repos.preferences.get("ui.menu", "shown") != "hidden")
         self.apply_theme()
         start = self.settings.get("general", "start_mode")
         if start == "last":
@@ -291,6 +296,28 @@ class MainWindow(QMainWindow):
         self.alert_banner.setVisible(bool(alarm))
         if alarm:
             self.alert_text.setText(f"{alarm['title']} — {alarm['message']}")
+            self._place_alert()
+
+    def show_menu(self, on: bool) -> None:
+        """Show or hide the menu on the left, and remember the choice."""
+        self.sidebar.setVisible(on)
+        self.controller.repos.preferences.set("ui.menu", "shown" if on else "hidden")
+        self._place_alert()
+
+    def _place_alert(self) -> None:
+        area, banner = self.centralWidget(), self.alert_banner
+        if area is None or banner.isHidden():
+            return
+        left = 0 if self.sidebar.isHidden() else self.sidebar.width()
+        width = area.width() - left
+        height = max(banner.sizeHint().height(), banner.layout().heightForWidth(width))
+        banner.setGeometry(left, area.height() - height, width, height)
+        banner.raise_()
+
+    def eventFilter(self, watched, event) -> bool:
+        if event.type() == QEvent.Type.Resize and watched is self.centralWidget():
+            self._place_alert()
+        return super().eventFilter(watched, event)
 
     # ---- window lifecycle ----------------------------------------------------
     def restore(self) -> None:

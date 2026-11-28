@@ -65,6 +65,7 @@ class Drum3DRenderer(QQuickWidget):
         self._needle = None
         self.follow = False
         self.fill = False
+        self._fitted = 0.0                      # camera distance chosen to fill the panel
         self.view = "perspective"
         self.set_view(self.view)
 
@@ -83,19 +84,22 @@ class Drum3DRenderer(QQuickWidget):
         self.fill = fill
         self.set_view(self.view)
 
-    def _fit(self) -> None:
+    def _fit(self, keep_zoom: bool = False) -> None:
         if not self.fill or self.height() < 1:
             return
         radius, width = self._shape[:2] if self._shape else (95.5, 300.0)
         # visible height needed at the front of the paper (camera field of view is 40 degrees, vertical)
         needed = max(2 * radius * 1.2, (width + 100) * self.height() / max(self.width(), 1))
         distance = needed / (2 * math.tan(math.radians(20))) + radius
-        self.root.setProperty("distance", distance * VIEWS[self.view][2] / VIEWS["front"][2])
+        distance *= VIEWS[self.view][2] / VIEWS["front"][2]
+        zoom = self.root.property("distance") / self._fitted if keep_zoom and self._fitted else 1.0
+        self._fitted = distance
+        self.root.setProperty("distance", distance * zoom)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if self.fill:
-            self._fit()
+            self._fit(keep_zoom=True)
 
     def reset_camera(self) -> None:
         self.set_view(self.view)
@@ -129,7 +133,7 @@ class Drum3DRenderer(QQuickWidget):
             self.geometry_item.rebuild(*shape)
             self.root.setProperty("drumRadius", shape[0])
             self.root.setProperty("drumWidth", shape[1])
-            self._fit()
+            self._fit(keep_zoom=True)
         key = (id(controller.surface), state.texture_revision)
         if key != self._key:
             self._key = key

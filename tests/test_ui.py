@@ -162,6 +162,73 @@ def test_drum_panel_on_digital_screen(qapp, window):
     assert panel.isHidden() and not panel.timer.isActive() and not settings.get("drum", "digital_panel")
 
 
+def test_alert_leaves_the_views_alone(qapp, window):
+    window.sidebar.setCurrentRow(0)
+    window.connect_station()
+    window.digital.drum_toggle.click()
+    panel = window.digital.drum_panel
+    assert pump(qapp, 15, lambda: panel.state is not None)
+    measure = lambda: (panel.geometry(), panel.renderer.size(), window.digital.waveform.geometry(),
+                       window.stack.geometry(), window.header.height())
+    seen = [None, 0.0]
+
+    def settled():                                 # the first layout takes a moment (map, first data)
+        if measure() != seen[0]:
+            seen[:] = measure(), time.monotonic()
+        return time.monotonic() - seen[1] > 2
+    assert pump(qapp, 20, settled)
+    before = measure()
+    window.controller.notifications._raise("local", "Shaking detected", "A long message " * 20, "1", 0)
+    window.update_status()
+    pump(qapp, 0.5)
+    banner = window.alert_banner
+    assert banner.isVisible() and banner.height() >= banner.sizeHint().height() - 1
+    assert banner.geometry().bottom() <= window.centralWidget().height()
+    assert measure() == before                     # the banner floats; nothing moves or resizes
+    window.acknowledge()
+    pump(qapp, 0.5)
+    assert banner.isHidden() and measure() == before
+
+
+def test_drum_zoom_survives_a_resize(qapp):
+    from app.drum.drum_scene import Drum3DRenderer
+    from app.ui.widgets import destroy_widget
+    try:
+        renderer = Drum3DRenderer()
+    except RuntimeError as exc:
+        pytest.skip(str(exc))
+    renderer.resize(800, 300)
+    renderer.show()
+    renderer.set_fill(True)
+    pump(qapp, 0.3)
+    fitted = renderer.root.property("distance")
+    renderer.root.setProperty("distance", fitted * 0.5)          # as the mouse wheel does
+    renderer.resize(800, 240)
+    pump(qapp, 0.3)
+    assert renderer.root.property("distance") < renderer._fitted * 0.55
+    renderer.reset_camera()
+    assert renderer.root.property("distance") == pytest.approx(renderer._fitted)
+    destroy_widget(renderer)
+
+
+def test_left_menu_folds_away(qapp, window):
+    window.sidebar.setCurrentRow(0)
+    pump(qapp, 0.3)
+    wide = window.stack.width()
+    window.header.menu_button.click()
+    assert pump(qapp, 5, lambda: window.sidebar.isHidden() and window.stack.width() > wide)
+    assert window.controller.repos.preferences.get("ui.menu", "shown") == "hidden"
+    window.header.drum.click()                       # the main views stay reachable
+    assert window.stack.currentWidget() is window.drum
+    window.controller.notifications._raise("local", "t", "m", "1", 0)
+    window.update_status()
+    assert window.alert_banner.x() == 0
+    window.header.menu_button.click()
+    assert pump(qapp, 5, lambda: window.sidebar.isVisible()) and window.alert_banner.x() == window.sidebar.width()
+    window.open_settings("drum")
+    assert window.sidebar.currentRow() == 5
+
+
 def test_map_settings_fold_away(qapp, window):
     window.sidebar.setCurrentRow(0)
     panel, settings = window.digital.map, window.controller.settings
