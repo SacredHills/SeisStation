@@ -11,6 +11,7 @@ from app.integrations.usgs_client import UsgsClient
 @pytest.fixture
 def window(qapp, tmp_path):
     from app.ui.main_window import MainWindow
+    from app.ui.widgets import destroy_widget
     controller = AppController(tmp_path, usgs_client=UsgsClient(1))
     controller.settings.set("connection", mode="simulation")
     controller.settings.set("storage", recordings_dir=str(tmp_path / "rec"), min_free_mb=0)
@@ -24,6 +25,7 @@ def window(qapp, tmp_path):
     main.quitting = True
     main.close()
     controller.shutdown()
+    destroy_widget(main)
 
 
 def pump(qapp, seconds=0.2, until=None):
@@ -107,6 +109,7 @@ def test_detail_and_export_dialogs(window):
     from app.processing.event_matcher import Match
     from app.ui.actions import ExportDialog
     from app.ui.event_details import LocalEventDialog, UsgsEventDialog
+    from app.ui.widgets import destroy_widget
     from conftest import T0, segment
 
     controller = window.controller
@@ -119,7 +122,8 @@ def test_detail_and_export_dialogs(window):
     local.notes.setPlainText("checked")
     local._save()
     assert controller.repos.events.get(event_id).notes == "checked"
-    assert UsgsEventDialog(controller, "t1").quake.magnitude is None
+    remote = UsgsEventDialog(controller, "t1")
+    assert remote.quake.magnitude is None
     export = ExportDialog([segment(n=1000)])
     assert export.selection()[0].npts == 1000
     export.first.setValue(2.0)
@@ -127,3 +131,5 @@ def test_detail_and_export_dialogs(window):
     assert export.selection()[0].npts == 200
     window.sidebar.setCurrentRow(2)
     assert window.events.local.table.rowCount() == 1
+    for dialog in (local, remote, export):
+        destroy_widget(dialog)

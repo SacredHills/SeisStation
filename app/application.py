@@ -75,6 +75,7 @@ def run(argv: list[str] | None = None) -> int:
     try:
         from app.app_controller import AppController
         from app.ui.main_window import MainWindow
+        from app.ui.widgets import destroy_widget
         controller = AppController(home)
     except Exception as exc:
         log.exception("Start-up failed")
@@ -97,4 +98,5 @@ def run(argv: list[str] | None = None) -> int:
         return application.exec()
     finally:
         controller.shutdown()
+        destroy_widget(window)
         lock.unlock()

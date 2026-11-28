@@ -60,8 +60,10 @@ def run_selftest(report=print) -> int:
             from app.recording.library import load_recording
             from app.recording.sac_exporter import export_sac
             from app.ui.main_window import MainWindow
+            from app.ui.widgets import destroy_widget
             qt = create_application([sys.argv[0]])
             controller = AppController(Path(folder))
+            window = None
             try:
                 controller.settings.set("connection", mode="simulation")
                 controller.settings.set("storage", recordings_dir=str(Path(folder) / "recordings"),
@@ -104,6 +106,8 @@ def run_selftest(report=print) -> int:
                 return f"{sum(s.npts for s in segments)} samples recorded, {len(paths)} SAC files"
             finally:
                 controller.shutdown()
+                if window is not None:
+                    destroy_widget(window)
 
         check("simulation, display, recording, SAC", application)
         import logging

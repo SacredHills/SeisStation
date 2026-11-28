@@ -1,9 +1,11 @@
 """Small shared widgets and helpers."""
 from __future__ import annotations
 
+import gc
 import logging
 
-from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
+import shiboken6
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QColorDialog, QComboBox, QDoubleSpinBox,
                                QFileDialog, QHBoxLayout, QHeaderView, QLineEdit, QMessageBox,
@@ -17,6 +19,20 @@ log = logging.getLogger(__name__)
 
 class _Signals(QObject):
     done = Signal(object, object)
+
+
+def destroy_widget(widget: QWidget) -> None:
+    """Delete a top-level widget now, while the application object still exists.
+
+    Widgets left for interpreter exit are destroyed in arbitrary order, which can
+    crash Qt (segmentation fault or bus error) after all work has finished.
+    """
+    QThreadPool.globalInstance().waitForDone()
+    if shiboken6.isValid(widget):
+        widget.hide()
+        shiboken6.delete(widget)
+    gc.collect()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 class _Task(QRunnable):
