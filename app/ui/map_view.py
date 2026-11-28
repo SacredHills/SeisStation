@@ -56,6 +56,12 @@ def outline_path(geometry: dict) -> QPainterPath:
     return path
 
 
+def _triangle(centre: QPointF, size: float) -> QPolygonF:
+    """Station marker."""
+    return QPolygonF([centre + QPointF(0, -size), centre + QPointF(size, size * 0.75),
+                      centre + QPointF(-size, size * 0.75)])
+
+
 class BasicMap(QWidget):
     """Equirectangular map drawn with QPainter (used when WebGL is unavailable)."""
     selected = Signal(str)
@@ -195,8 +201,7 @@ class BasicMap(QWidget):
             painter.setPen(QPen(QColor("#0b1220"), 1))
             painter.setBrush(QColor(feature["properties"]["color"]))
             size = 9 if feature["properties"]["state"] == "triggered" else 6
-            painter.drawPolygon(QPolygonF([point + QPointF(0, -size), point + QPointF(size, size * 0.75),
-                                           point + QPointF(-size, size * 0.75)]))
+            painter.drawPolygon(_triangle(point, size))
         for feature in self.events:
             p = feature["properties"]
             point = self.project(*feature["geometry"]["coordinates"])
@@ -208,7 +213,7 @@ class BasicMap(QWidget):
         if self.station:
             painter.setBrush(QColor("#2f6fed"))
             painter.setPen(QPen(QColor("white"), 3))
-            painter.drawEllipse(self.project(*self.station), 6, 6)
+            painter.drawPolygon(_triangle(self.project(*self.station), 9))
         painter.setPen(QColor("#9aa4b8"))
         painter.drawText(8, self.height() - 8, self.attribution)
 

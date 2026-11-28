@@ -36,8 +36,8 @@ recording.
 
 Set your station's latitude and longitude, then tick **Live stations** above the map. The app streams the
 vertical channel of open professional stations nearby that `rtserve.earthscope.org` actually streams (not
-every listed station is) and shows them on the map: green is delivering data, yellow has just detected a sudden signal, grey is silent. Click a station for
-its live waveform and spectrogram. Other stations' data are not recorded.
+every listed station is) and shows them on the map as triangles (your own is the blue one): green is delivering data, yellow has just detected a sudden signal, grey is silent. Click a station for
+its live waveform and spectrogram. Its sensitivity, Auto levels and palette are separate from your own spectrogram. Other stations' data are not recorded.
 
 When enough stations (5 by default) trigger in a pattern consistent with one source, the map marks a
 **possible earthquake** and draws predicted P (blue) and S (orange) wave fronts as expanding circles.

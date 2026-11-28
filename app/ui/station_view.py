@@ -29,7 +29,7 @@ class StationDialog(QDialog):
         self.waveform = _OneChannel(controller.settings, station.nslc)
         self.waveform.set_source(self.monitor.buffer)
         self.waveform.window_override = 120.0
-        self.spectrogram = SpectrogramView(controller.settings, lambda _channel: None)
+        self.spectrogram = SpectrogramView(controller.settings, lambda _channel: None, prefix="station_")
         self.spectrogram.set_source(self.monitor.buffer)
         self.spectrogram.channel_box.setEnabled(False)
         splitter = QSplitter(Qt.Orientation.Vertical)

@@ -2,8 +2,15 @@ name: Test and build
 
 on:
   push:
+    paths-ignore: ["**.md", "docs/**"]     # documentation changes do not need new installers
   pull_request:
+    paths-ignore: ["**.md", "docs/**"]
   workflow_dispatch:
+
+# a newer push replaces a run that is still going
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -58,6 +65,7 @@ jobs:
         with:
           name: seismograph-linux
           path: dist/installers/*
+          compression-level: 0     # the installers are already compressed
 
   windows:
     runs-on: windows-2022
@@ -107,6 +115,7 @@ jobs:
         with:
           name: seismograph-windows
           path: dist/installers/*
+          compression-level: 0     # the installers are already compressed
 
   live-usgs:
     runs-on: ubuntu-22.04

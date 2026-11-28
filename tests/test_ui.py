@@ -218,6 +218,18 @@ def test_live_stations_on_map_and_waveform_window(qapp, window):
     dialog = panel.station_dialog
     assert pump(qapp, 5, lambda: dialog.waveform.range is not None)
     assert "XT.S01..HHZ" in dialog.header.text()
+    mine = controller.settings.section("spectrogram")
+    dialog.spectrogram.sensitivity_slider.setValue(30)
+    dialog.spectrogram.palette_box.setCurrentText("Viridis")
+    assert pump(qapp, 5, lambda: dialog.spectrogram._result is not None)
+    dialog.spectrogram.auto_levels()
+    dialog.spectrogram.set_sensitivity(25)
+    after = controller.settings.section("spectrogram")
+    for key in ("sensitivity_db", "db_min", "db_max", "palette"):
+        assert after[key] == mine[key], key           # the popup leaves the main spectrogram alone
+    assert after["station_sensitivity_db"] == 25 and after["station_palette"] == "Viridis"
+    window.digital.spectrogram.set_sensitivity(-10)
+    assert controller.settings.get("spectrogram", "station_sensitivity_db") == 25
     dialog.close()
     panel.open_settings()
     assert window.sidebar.currentRow() == 5

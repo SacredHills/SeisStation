@@ -112,10 +112,14 @@ function init(config, basemap, detail) {
         filter: ["all", ["==", ["geometry-type"], "LineString"], ["==", ["get", "source"], kind]],
         paint: Object.assign({ "line-color": ["get", "color"], "line-width": 2.5 },
                              kind === "estimate" ? { "line-dasharray": [3, 2] } : {}) }));
-      map.addLayer({ id: "others", type: "circle", source: "others",
-                     paint: { "circle-radius": ["case", ["==", ["get", "state"], "triggered"], 8, 5],
-                              "circle-color": ["get", "color"], "circle-stroke-width": 1.5,
-                              "circle-stroke-color": "#0b1220" } });
+      // station triangles are drawn on demand, one image per colour
+      map.on("styleimagemissing", (e) => {
+        if (e.id.startsWith("station-")) addTriangle(e.id, e.id.slice(8), "#0b1220", 1.5);
+      });
+      map.addLayer({ id: "others", type: "symbol", source: "others",
+                     layout: { "icon-image": ["concat", "station-", ["get", "color"]],
+                               "icon-size": ["case", ["==", ["get", "state"], "triggered"], 1.5, 1],
+                               "icon-allow-overlap": true, "icon-ignore-placement": true } });
       map.addLayer({ id: "origins", type: "circle", source: "waves", filter: ["==", ["geometry-type"], "Point"],
                      paint: { "circle-radius": 7, "circle-color": "rgba(0,0,0,0)", "circle-stroke-width": 3,
                               "circle-stroke-color": ["get", "color"] } });
@@ -125,9 +129,10 @@ function init(config, basemap, detail) {
       map.addLayer({ id: "selected", type: "circle", source: "events", filter: ["==", ["get", "id"], ""],
                      paint: { "circle-radius": ["+", ["get", "radius"], 5], "circle-color": "rgba(0,0,0,0)",
                               "circle-stroke-width": 3, "circle-stroke-color": "#ffffff" } });
-      map.addLayer({ id: "station", type: "circle", source: "station",
-                     paint: { "circle-radius": 7, "circle-color": "#2f6fed", "circle-stroke-width": 3,
-                              "circle-stroke-color": "#ffffff" } });
+      addTriangle("home", "#2f6fed", "#ffffff", 3);
+      map.addLayer({ id: "station", type: "symbol", source: "station",
+                     layout: { "icon-image": "home", "icon-size": 1.4,
+                               "icon-allow-overlap": true, "icon-ignore-placement": true } });
       ["events", "others"].forEach((layer) => {
         map.on("click", layer, (e) => tell("select", e.features[0].properties.id));
         map.on("mousemove", layer, (e) => {
@@ -148,6 +153,19 @@ function init(config, basemap, detail) {
   } catch (error) {
     tell("error", String(error.message || error));
   }
+}
+// a triangle whose centroid is the middle of the image, so it sits on the station's position
+function addTriangle(name, fill, outline, width) {
+  if (map.hasImage(name)) return;
+  const ratio = 3, size = 24, canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size * ratio;
+  const g = canvas.getContext("2d");
+  g.scale(ratio, ratio);
+  g.translate(size / 2, size / 2);
+  g.beginPath(); g.moveTo(0, -8); g.lineTo(7, 4.5); g.lineTo(-7, 4.5); g.closePath();
+  g.lineJoin = "round"; g.lineWidth = width; g.strokeStyle = outline; g.fillStyle = fill;
+  g.fill(); g.stroke();
+  map.addImage(name, g.getImageData(0, 0, canvas.width, canvas.height), { pixelRatio: ratio });
 }
 function setData(events, station, circle, selected) {
   if (!ready) return;

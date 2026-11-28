@@ -23,4 +23,5 @@ Description: Digital and mechanical drum seismograph for Raspberry Shake
  Live waveforms, spectrograms, a 3D drum recorder, event detection,
  recording, SAC export and USGS earthquake information.
 CONTROL
-dpkg-deb --root-owner-group --build "$STAGE" "$OUT/seismograph_${VERSION}_amd64.deb"
+# zstd compresses several times faster than the default xz (needs Debian 12 / Ubuntu 22.04 or newer)
+dpkg-deb --root-owner-group -Zzstd --build "$STAGE" "$OUT/seismograph_${VERSION}_amd64.deb"

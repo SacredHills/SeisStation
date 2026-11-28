@@ -14,3 +14,6 @@ sonification, USGS catalogue, maps and tentative matching, settings, Windows and
   P/S wave circles.
 * Optional left-edge needle start; close-up view no longer follows the needle.
 * Fixed crashes on Windows consoles and at process exit.
+* Stations are drawn as triangles on the map.
+* The station popup has its own spectrogram sensitivity, levels and palette.
+* Faster builds with quicker (somewhat larger) installer compression.

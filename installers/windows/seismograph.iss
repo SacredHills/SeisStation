@@ -22,8 +22,10 @@ OutputDir=..\..\dist\installers
 OutputBaseFilename=SEISMOGRAPH-{#AppVersion}-windows-x64-setup
 SetupIconFile=..\..\assets\icons\seismograph.ico
 UninstallDisplayIcon={app}\seismograph.exe
-Compression=lzma2
+; "fast" on several threads keeps builds quick for a somewhat larger installer
+Compression=lzma2/fast
 SolidCompression=yes
+LZMANumBlockThreads=4
 WizardStyle=modern
 CloseApplications=yes
 

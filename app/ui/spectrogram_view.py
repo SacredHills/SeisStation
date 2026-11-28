@@ -31,9 +31,11 @@ def colormap(name: str, custom: str = "") -> pg.ColorMap:
 
 
 class SpectrogramView(QWidget):
-    def __init__(self, settings, sensitivity, parent=None):
+    def __init__(self, settings, sensitivity, parent=None, prefix: str = ""):
+        """``prefix`` gives a view its own levels and palette ("station_" for the station popup)."""
         super().__init__(parent)
         self.settings = settings
+        self.prefix = prefix
         self.sensitivity = sensitivity
         self.buffer = None
         self.channels: list[str] = []
@@ -47,8 +49,8 @@ class SpectrogramView(QWidget):
         self.channel_box.currentTextChanged.connect(self._choose_channel)
         self.palette_box = QComboBox()
         self.palette_box.addItems(PALETTES)
-        self.palette_box.setCurrentText(settings.get("spectrogram", "palette"))
-        self.palette_box.currentTextChanged.connect(lambda p: settings.set("spectrogram", palette=p))
+        self.palette_box.setCurrentText(self._get("palette"))
+        self.palette_box.currentTextChanged.connect(lambda p: self._set(palette=p))
         self.info = QLabel()
         self.info.setObjectName("dim")
         layout.addLayout(row(QLabel("Spectrogram"), self.channel_box, QLabel("Palette"), self.palette_box,
@@ -84,8 +86,21 @@ class SpectrogramView(QWidget):
         layout.addWidget(self.plot, 1)
         self._show_sensitivity()
 
+    def _get(self, name: str):
+        return self.settings.get("spectrogram", self.prefix + name)
+
+    def _set(self, **values) -> None:
+        self.settings.set("spectrogram", **{self.prefix + name: value for name, value in values.items()})
+
+    def _config(self) -> dict:
+        """Spectrogram settings with this view's own levels and palette."""
+        cfg = self.settings.section("spectrogram")
+        for name in ("db_min", "db_max", "sensitivity_db", "palette"):
+            cfg[name] = cfg[self.prefix + name]
+        return cfg
+
     def set_sensitivity(self, value: float) -> None:
-        self.settings.set("spectrogram", sensitivity_db=float(value))
+        self._set(sensitivity_db=float(value))
         self._show_sensitivity()
         self._redraw()
 
@@ -98,13 +113,13 @@ class SpectrogramView(QWidget):
         if not values.size:
             return
         low, high = np.percentile(values, (5, 99.5))
-        self.settings.set("spectrogram", db_min=float(np.floor(low)),
-                          db_max=float(max(np.ceil(high), np.floor(low) + 10)), sensitivity_db=0.0)
+        self._set(db_min=float(np.floor(low)), db_max=float(max(np.ceil(high), np.floor(low) + 10)),
+                  sensitivity_db=0.0)
         self._show_sensitivity()
         self._redraw()
 
     def _show_sensitivity(self) -> None:
-        value = self.settings.get("spectrogram", "sensitivity_db")
+        value = self._get("sensitivity_db")
         self.sensitivity_slider.blockSignals(True)
         self.sensitivity_slider.setValue(int(round(value)))
         self.sensitivity_slider.blockSignals(False)
@@ -149,7 +164,7 @@ class SpectrogramView(QWidget):
         if not nslc:
             self.image.clear()
             return
-        cfg = self.settings.section("spectrogram")
+        cfg = self._config()
         self.palette_box.blockSignals(True)
         self.palette_box.setCurrentText(cfg["palette"])
         self.palette_box.blockSignals(False)
@@ -184,7 +199,7 @@ class SpectrogramView(QWidget):
 
     def _apply(self, result, t0, t1) -> None:
         spec, image, (low, high), units = result
-        cfg = self.settings.section("spectrogram")
+        cfg = self._config()
         self.last = spec
         self._result = (result, t0, t1)
         gain = cfg["sensitivity_db"]
