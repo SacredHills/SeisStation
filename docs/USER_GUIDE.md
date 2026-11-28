@@ -35,8 +35,8 @@ recording.
 ## Live stations and wave circles
 
 Set your station's latitude and longitude, then tick **Live stations** above the map. The app streams the
-vertical channel of open professional stations nearby (from `rtserve.earthscope.org`) and shows them on the
-map: green is delivering data, yellow has just detected a sudden signal, grey is silent. Click a station for
+vertical channel of open professional stations nearby that `rtserve.earthscope.org` actually streams (not
+every listed station is) and shows them on the map: green is delivering data, yellow has just detected a sudden signal, grey is silent. Click a station for
 its live waveform and spectrogram. Other stations' data are not recorded.
 
 When enough stations (5 by default) trigger in a pattern consistent with one source, the map marks a

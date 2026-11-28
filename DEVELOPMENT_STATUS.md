@@ -49,12 +49,15 @@ PyInstaller, Inno Setup, .deb and AppImage scripts; GitHub Actions workflow; doc
 ## Added after the specification: live stations and wave estimates
 
 Tested with synthetic data (picking, locating, monitor, SeedLink handshake, map drawing). The `live-network`
-workflow job checks the real EarthScope services. Detection quality on real earthquakes, and the false
-estimate rate with real noise, are **not yet measured**.
+workflow job checks the real EarthScope services: on commit `165bddf`, near central California, all 30 chosen
+stations delivered data with a median delay of about 5 s over a three-minute run. The station service lists
+many streams the server does not carry, so only streamed ones are chosen. No estimate was made in that run,
+although 7 stations showed as triggered at its end. Detection quality on real earthquakes, and the false
+trigger and false estimate rates with real noise, are **not yet measured**.
 
 ## Platform compatibility
 
-Linux x86-64 tested as above; the workflow passes on `ubuntu-22.04` and `windows-2022` (commit `bcc38c3`).
+Linux x86-64 tested as above; the workflow passes on `ubuntu-22.04` and `windows-2022` (commit `165bddf`).
 Windows 10/11 desktops, Debian and desktop environments not tried by hand. macOS is not targeted.
 
 ## Known issues and limitations
