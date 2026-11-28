@@ -31,7 +31,7 @@ PyInstaller, Inno Setup, .deb and AppImage scripts; GitHub Actions workflow; doc
 | # | Criterion | State |
 |---|---|---|
 | 1 | Installs and launches on Windows | Installer built, installed, self-tested, launched and uninstalled on the `windows-2022` Actions runner (basic map there: no WebGL). Not tried on a desktop PC |
-| 2 | Installs and launches on Linux | `.deb` verified on Ubuntu 24.04; AppImage built only by the workflow |
+| 2 | Installs and launches on Linux | `.deb` installed, launched and removed locally (24.04) and on the `ubuntu-22.04` runner; AppImage built and self-tested on the runner |
 | 3 | SeedLink with a Raspberry Shake | **Not verified** (test server only) |
 | 4 | UDP DATACAST from a Raspberry Shake | **Not verified** with hardware (documented format, real sockets) |
 | 5–7 | Recovery, de-duplication, live waveform | Tested with test servers and simulation |
@@ -48,8 +48,8 @@ PyInstaller, Inno Setup, .deb and AppImage scripts; GitHub Actions workflow; doc
 
 ## Platform compatibility
 
-Linux x86-64 (Ubuntu 24.04) tested as above. Windows 10/11 only through the automated workflow, if it
-passes. Debian and desktop environments not tried by hand. macOS is not targeted.
+Linux x86-64 tested as above; the workflow passes on `ubuntu-22.04` and `windows-2022` (commit `bcc38c3`).
+Windows 10/11 desktops, Debian and desktop environments not tried by hand. macOS is not targeted.
 
 ## Known issues and limitations
 
