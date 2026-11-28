@@ -1,6 +1,6 @@
 # Calibration
 
-SEISMOGRAPH keeps three things separate.
+SeisStation keeps three things separate.
 
 1. **Raw ADC counts** – what the instrument sends. Stored and exported unchanged.
 2. **Instrument-calibrated values** – `(counts − zero offset) / sensitivity × calibration factor`.

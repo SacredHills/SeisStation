@@ -354,15 +354,15 @@ class Settings:
 
     def export_profile(self, path: Path) -> None:
         with self._lock:
-            payload = {"application": "SEISMOGRAPH", "version": 1, "settings": copy.deepcopy(self._data)}
+            payload = {"application": "SeisStation", "version": 1, "settings": copy.deepcopy(self._data)}
         Path(path).write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
     def import_profile(self, path: Path) -> None:
         """Validate the whole file first so a bad profile changes nothing."""
         try:
             payload = json.loads(Path(path).read_text(encoding="utf-8"))
-            if payload.get("application") != "SEISMOGRAPH":
-                raise ValueError("not a SEISMOGRAPH configuration profile")
+            if payload.get("application") not in ("SeisStation", "SEISMOGRAPH"):   # old name too
+                raise ValueError("not a SeisStation configuration profile")
             incoming = payload["settings"]
             for section, values in incoming.items():
                 if section not in SCHEMA:

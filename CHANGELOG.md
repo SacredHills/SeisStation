@@ -19,3 +19,4 @@ sonification, USGS catalogue, maps and tentative matching, settings, Windows and
 * Faster builds with quicker (somewhat larger) installer compression.
 * A Drum button shows the drum above the waveform on the digital screen.
 * Map filter and zoom controls fold away behind a Map settings button.
+* Renamed to SeisStation. Existing settings and recordings carry over.

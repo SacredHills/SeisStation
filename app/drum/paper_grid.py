@@ -61,7 +61,7 @@ def draw_grid(painter: QPainter, geometry: ChartGeometry, drum: dict, px_per_mm:
     for s in np.arange(label_step, period - label_step * 0.4, label_step):
         text = f"+{s:g}s" if s < 120 else f"+{int(s) // 60}:{int(s) % 60:02d}"
         label(s / period * width + 3, 2, text)
-    title = f"SEISMOGRAPH · {to_datetime(start):%Y-%m-%d} UTC · {drum['rpm']:g} rpm · {period:g} s/rev"
+    title = f"SeisStation · {to_datetime(start):%Y-%m-%d} UTC · {drum['rpm']:g} rpm · {period:g} s/rev"
     label(width * 0.5 + 6, height * 0.5 - 110 * px_per_mm if height > 240 * px_per_mm else 4, title)
     if simulated:
         font.setPixelSize(int(14 * px_per_mm))

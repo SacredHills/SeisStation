@@ -14,7 +14,7 @@ The installers are not code-signed, so Windows SmartScreen may warn you.
 
 ## Windows
 
-Run `SEISMOGRAPH-<version>-windows-x64-setup.exe`. Choose per-user or all-users installation and
+Run `SeisStation-<version>-windows-x64-setup.exe`. Choose per-user or all-users installation and
 optionally a desktop shortcut. A start-menu entry for simulation mode (with its own data folder) is added.
 Allow the firewall prompt on private networks if you use UDP DATACAST.
 Uninstall from *Settings → Apps*.
@@ -22,16 +22,16 @@ Uninstall from *Settings → Apps*.
 ## Linux: .deb
 
 ```bash
-sudo apt install ./seismograph_<version>_amd64.deb
-seismograph
-sudo apt remove seismograph      # uninstall
+sudo apt install ./seisstation_<version>_amd64.deb
+seisstation
+sudo apt remove seisstation      # uninstall
 ```
 
 ## Linux: AppImage
 
 ```bash
-chmod +x SEISMOGRAPH-<version>-x86_64.AppImage
-./SEISMOGRAPH-<version>-x86_64.AppImage
+chmod +x SeisStation-<version>-x86_64.AppImage
+./SeisStation-<version>-x86_64.AppImage
 ```
 Without FUSE, set `APPIMAGE_EXTRACT_AND_RUN=1`. The host needs the usual desktop libraries Qt uses
 (OpenGL/EGL, xcb, NSS, ALSA/PulseAudio).
@@ -43,23 +43,27 @@ PyInstaller does not cross-compile: build Windows packages on Windows and Linux 
 
 ```bash
 pip install -r requirements-dev.txt
-pyinstaller --noconfirm installers/seismograph.spec
+pyinstaller --noconfirm installers/seisstation.spec
 ```
 * Windows: install [Inno Setup 6](https://jrsoftware.org/isinfo.php), then
-  `iscc /DAppVersion=0.1.0 installers\windows\seismograph.iss`
+  `iscc /DAppVersion=0.1.0 installers\windows\seisstation.iss`
 * Debian package: `installers/linux/build_deb.sh`
 * AppImage: obtain [appimagetool](https://github.com/AppImage/appimagetool), then
   `APPIMAGETOOL=/path/to/appimagetool installers/linux/build_appimage.sh`
 
-Results are written to `dist/installers`. `seismograph --selftest` checks an installation using
+Results are written to `dist/installers`. `seisstation --selftest` checks an installation using
 simulated data in a temporary folder (`--report file.txt` saves the results, useful on Windows).
 
 ## Where data are stored
 
 | | Database, logs, map cache | Recordings (default) |
 |---|---|---|
-| Windows | `%LOCALAPPDATA%\SEISMOGRAPH` | `%USERPROFILE%\SEISMOGRAPH\Recordings` |
-| Linux | `~/.local/share/seismograph` | `~/SEISMOGRAPH/Recordings` |
+| Windows | `%LOCALAPPDATA%\SeisStation` | `%USERPROFILE%\SeisStation\Recordings` |
+| Linux | `~/.local/share/seisstation` | `~/SeisStation/Recordings` |
 
-`--home FOLDER` (or the `SEISMOGRAPH_HOME` variable) keeps everything in one folder.
+`--home FOLDER` (or the `SEISSTATION_HOME` variable) keeps everything in one folder.
+
+The app was first called SEISMOGRAPH. If that version's data or recordings folder exists and there is no
+SeisStation one yet, SeisStation keeps using the old folder, so settings and recordings carry over. On
+Windows the firewall may ask again to allow the renamed program; allow it to keep receiving UDP data.
 Uninstalling does not delete your data.

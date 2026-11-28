@@ -34,7 +34,7 @@ class Response(io.BytesIO):
 
 def client(payload=None, error=None):
     def opener(request, timeout):
-        assert request.get_header("User-agent").startswith("SEISMOGRAPH/")
+        assert request.get_header("User-agent").startswith("SeisStation/")
         if error:
             raise error
         return Response(payload if isinstance(payload, bytes) else json.dumps(payload).encode())

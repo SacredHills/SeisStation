@@ -16,7 +16,7 @@ log = logging.getLogger(__name__)
 
 
 def parse_args(argv):
-    parser = argparse.ArgumentParser(prog="seismograph", description="SEISMOGRAPH desktop seismograph")
+    parser = argparse.ArgumentParser(prog="seisstation", description="SeisStation desktop seisstation")
     parser.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
     parser.add_argument("--home", type=Path, help="folder for database, logs and settings")
     parser.add_argument("--simulate", action="store_true",
@@ -40,8 +40,8 @@ def create_application(argv):
     application = QApplication.instance() or QApplication(argv)
     application.setApplicationName(APP_NAME)
     application.setApplicationVersion(__version__)
-    application.setDesktopFileName("seismograph")
-    application.setWindowIcon(QIcon(str(asset_path("icons", "seismograph.png"))))
+    application.setDesktopFileName("seisstation")
+    application.setWindowIcon(QIcon(str(asset_path("icons", "seisstation.png"))))
     application.setStyle("Fusion")
     application.setQuitOnLastWindowClosed(False)
     return application
@@ -60,7 +60,7 @@ def run(argv: list[str] | None = None) -> int:
                 print(line, file=handle, flush=True)
             return run_selftest(report)
     if args.home:
-        os.environ["SEISMOGRAPH_HOME"] = str(args.home.resolve())
+        os.environ["SEISSTATION_HOME"] = str(args.home.resolve())
     home = data_dir()
     log_file = setup_logging(home / "logs", "INFO")
     log.info("%s %s starting; data folder %s", APP_NAME, __version__, home)
@@ -70,7 +70,7 @@ def run(argv: list[str] | None = None) -> int:
     lock = QLockFile(str(home / "seismograph.lock"))
     lock.setStaleLockTime(0)
     if not lock.tryLock(200):
-        QMessageBox.warning(None, APP_NAME, "SEISMOGRAPH is already running with this data folder.")
+        QMessageBox.warning(None, APP_NAME, "SeisStation is already running with this data folder.")
         return 1
     try:
         from app.app_controller import AppController
@@ -79,7 +79,7 @@ def run(argv: list[str] | None = None) -> int:
         controller = AppController(home)
     except Exception as exc:
         log.exception("Start-up failed")
-        QMessageBox.critical(None, APP_NAME, f"SEISMOGRAPH could not start:\n{exc}\n\nLog: {log_file}")
+        QMessageBox.critical(None, APP_NAME, f"SeisStation could not start:\n{exc}\n\nLog: {log_file}")
         return 1
     logging.getLogger().setLevel(controller.settings.get("general", "log_level"))
     controller.settings.subscribe(lambda section, keys: section == "general" and logging.getLogger().setLevel(

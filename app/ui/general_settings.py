@@ -76,7 +76,7 @@ class GeneralPage(SectionPage):
         self.layout_.addWidget(box)
 
     def export(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Export settings", "seismograph-settings.json",
+        path, _ = QFileDialog.getSaveFileName(self, "Export settings", "seisstation-settings.json",
                                               "JSON (*.json)")
         if path:
             try:

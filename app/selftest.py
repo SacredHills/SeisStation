@@ -26,8 +26,8 @@ def run_selftest(report=print) -> int:
             report(f"FAIL  {name}: {type(exc).__name__}: {exc}")
             return False
 
-    with tempfile.TemporaryDirectory(prefix="seismograph-selftest-", ignore_cleanup_errors=True) as folder:
-        os.environ["SEISMOGRAPH_HOME"] = folder
+    with tempfile.TemporaryDirectory(prefix="seisstation-selftest-", ignore_cleanup_errors=True) as folder:
+        os.environ["SEISSTATION_HOME"] = folder
         for module in ("numpy", "scipy.signal", "obspy.io.sac", "obspy.io.mseed", "obspy.taup", "obspy.clients.seedlink.basic_client", "pyqtgraph",
                        "PySide6.QtWidgets", "PySide6.QtMultimedia", "PySide6.QtQuickWidgets",
                        "PySide6.QtQuick3D", "PySide6.QtWebEngineWidgets"):
@@ -38,7 +38,7 @@ def run_selftest(report=print) -> int:
             needed = [asset_path("maps", "maplibre-gl.js"), asset_path("maps", "world_countries_50m.geojson"),
                       asset_path("maps", "detail.json"),
                       asset_path("themes", "map.html"), asset_path("themes", "drum.qml"),
-                      asset_path("icons", "seismograph.png"),
+                      asset_path("icons", "seisstation.png"),
                       resource_root() / "docs" / "RASPBERRY_SHAKE_SETUP.md"]
             missing = [str(p) for p in needed if not p.exists()]
             if missing:

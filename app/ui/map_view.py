@@ -301,7 +301,7 @@ class WebMap(QWidget):
                 return url.scheme() == "file"      # the map page never navigates away
 
         self.config = provider_config(map_settings)
-        self.profile = QWebEngineProfile("seismograph", self)
+        self.profile = QWebEngineProfile("seisstation", self)
         self.profile.setHttpUserAgent(USER_AGENT)
         self.profile.setCachePath(str(data_dir() / "map_cache"))
         self.profile.setPersistentStoragePath(str(data_dir() / "map_storage"))

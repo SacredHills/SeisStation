@@ -184,8 +184,8 @@ class Fallback2DRenderer(QWidget):
 
 def create_3d_renderer(parent=None):
     """Returns a 3D renderer widget, or raises RuntimeError with the reason."""
-    if os.environ.get("SEISMOGRAPH_NO_3D"):
-        raise RuntimeError("3D disabled by SEISMOGRAPH_NO_3D")
+    if os.environ.get("SEISSTATION_NO_3D"):
+        raise RuntimeError("3D disabled by SEISSTATION_NO_3D")
     try:
         from app.drum.drum_scene import Drum3DRenderer
         return Drum3DRenderer(parent)

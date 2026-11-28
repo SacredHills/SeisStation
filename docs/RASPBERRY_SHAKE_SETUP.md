@@ -1,6 +1,6 @@
 # Raspberry Shake setup
 
-SEISMOGRAPH can receive data in two ways. Both need the computer and the Shake on the same network.
+SeisStation can receive data in two ways. Both need the computer and the Shake on the same network.
 
 | | UDP DATACAST | SeedLink |
 |---|---|---|
@@ -21,7 +21,7 @@ selects the nominal sensitivities used for physical units.
 
 ## 2. UDP DATACAST
 
-1. Find the IP address of the computer running SEISMOGRAPH (Windows: `ipconfig`; Linux: `ip addr`).
+1. Find the IP address of the computer running SeisStation (Windows: `ipconfig`; Linux: `ip addr`).
 2. Open `http://rs.local/` (or `http://<Shake IP address>/`) in a web browser.
 3. On Shake software v0.15 or newer, open **Settings** and the **DATACAST** section. Add a destination
    with your computer's IP address and port `8888`, save, and let the services restart.
@@ -34,7 +34,7 @@ selects the nominal sensitivities used for physical units.
      "MyComputer": {"Hostname": "192.168.1.20", "Port": "8888"}
    }
    ```
-5. In SEISMOGRAPH open **Settings → Raspberry Shake**, set *Acquisition mode* to `udp`, the listen
+5. In SeisStation open **Settings → Raspberry Shake**, set *Acquisition mode* to `udp`, the listen
    address to `0.0.0.0`, the port to the same number, then press **Test connection**
    (UDP DATACAST) while disconnected.
 6. Press **Connect**.

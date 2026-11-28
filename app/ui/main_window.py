@@ -48,8 +48,8 @@ class MainWindow(QMainWindow):
         self.controller = controller
         self.settings = controller.settings
         self.quitting = False
-        self.setWindowTitle("SEISMOGRAPH")
-        icon = QIcon(str(asset_path("icons", "seismograph.png")))
+        self.setWindowTitle("SeisStation")
+        icon = QIcon(str(asset_path("icons", "seisstation.png")))
         self.setWindowIcon(icon)
         self.resize(1440, 900)
         self.worker = Background(self)
@@ -60,7 +60,7 @@ class MainWindow(QMainWindow):
         if QSystemTrayIcon.isSystemTrayAvailable():
             self.tray = QSystemTrayIcon(icon, self)
             menu = QMenu()
-            for text, slot in (("Show SEISMOGRAPH", self.restore), ("Acknowledge alert", self.acknowledge),
+            for text, slot in (("Show SeisStation", self.restore), ("Acknowledge alert", self.acknowledge),
                                ("Quit", self.quit)):
                 action = QAction(text, menu)
                 action.triggered.connect(slot)
@@ -307,7 +307,7 @@ class MainWindow(QMainWindow):
         if not self.quitting and self.tray and self.settings.get("general", "minimize_to_tray"):
             event.ignore()
             self.hide()
-            self.tray.showMessage("SEISMOGRAPH is still running",
+            self.tray.showMessage("SeisStation is still running",
                                   "Acquisition, recording and alerts continue. Use the tray icon to quit.")
             return
         self.controller.repos.preferences.set("ui.geometry", bytes(self.saveGeometry().toHex()).decode())

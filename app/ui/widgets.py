@@ -106,11 +106,11 @@ def row(*widgets, stretch: bool = True) -> QHBoxLayout:
 
 def error(parent, message: str) -> None:
     log.warning(message)
-    QMessageBox.warning(parent, "SEISMOGRAPH", message)
+    QMessageBox.warning(parent, "SeisStation", message)
 
 
 def confirm(parent, message: str) -> bool:
-    return QMessageBox.question(parent, "SEISMOGRAPH", message) == QMessageBox.StandardButton.Yes
+    return QMessageBox.question(parent, "SeisStation", message) == QMessageBox.StandardButton.Yes
 
 
 class SortItem(QTableWidgetItem):

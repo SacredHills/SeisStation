@@ -1,5 +1,5 @@
 # PyInstaller build (one folder) for Windows and Linux.
-#   pyinstaller --noconfirm installers/seismograph.spec
+#   pyinstaller --noconfirm installers/seisstation.spec
 import sys
 from pathlib import Path
 
@@ -44,8 +44,8 @@ a = Analysis(
 )
 pyz = PYZ(a.pure)
 exe = EXE(
-    pyz, a.scripts, [], exclude_binaries=True, name="seismograph", console=False,
-    icon=str(ROOT / "assets" / "icons" / "seismograph.ico") if sys.platform == "win32" else None,
+    pyz, a.scripts, [], exclude_binaries=True, name="seisstation", console=False,
+    icon=str(ROOT / "assets" / "icons" / "seisstation.ico") if sys.platform == "win32" else None,
     upx=False,
 )
-coll = COLLECT(exe, a.binaries, a.datas, name="seismograph", upx=False)
+coll = COLLECT(exe, a.binaries, a.datas, name="seisstation", upx=False)

@@ -11,12 +11,12 @@ from pathlib import Path
 
 def setup_logging(log_dir: Path, level: str = "INFO") -> Path:
     log_dir.mkdir(parents=True, exist_ok=True)
-    path = log_dir / "seismograph.log"
+    path = log_dir / "seisstation.log"
     fmt = logging.Formatter("%(asctime)sZ %(levelname)-7s %(threadName)s %(name)s: %(message)s")
     fmt.converter = time.gmtime
     root = logging.getLogger()
     for handler in list(root.handlers):
-        if getattr(handler, "_seismograph", False):
+        if getattr(handler, "_seisstation", False):
             root.removeHandler(handler)
             handler.close()
     handlers: list[logging.Handler] = [

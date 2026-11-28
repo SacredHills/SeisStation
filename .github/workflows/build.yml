@@ -38,9 +38,9 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
       - run: python -m app.main --selftest
-      - run: desktop-file-validate installers/linux/seismograph.desktop
+      - run: desktop-file-validate installers/linux/seisstation.desktop
       - name: Build bundle
-        run: pyinstaller --noconfirm installers/seismograph.spec
+        run: pyinstaller --noconfirm installers/seisstation.spec
       - name: Build .deb
         run: installers/linux/build_deb.sh
       - name: Build AppImage
@@ -51,19 +51,19 @@ jobs:
       - name: Install and check the .deb
         run: |
           sudo apt-get install -y ./dist/installers/*.deb
-          seismograph --selftest
+          seisstation --selftest
           # launch the installed application with a display for a short while
           status=0
-          xvfb-run -a timeout 25 seismograph --simulate --home /tmp/sg-launch || status=$?
+          xvfb-run -a timeout 25 seisstation --simulate --home /tmp/sg-launch || status=$?
           cat /tmp/sg-launch/logs/*.log
           test "$status" = 124
-          sudo apt-get remove -y seismograph
-          test ! -e /opt/seismograph/seismograph
+          sudo apt-get remove -y seisstation
+          test ! -e /opt/seisstation/seisstation
       - name: Check the AppImage
         run: APPIMAGE_EXTRACT_AND_RUN=1 dist/installers/*.AppImage --selftest
       - uses: actions/upload-artifact@v4
         with:
-          name: seismograph-linux
+          name: seisstation-linux
           path: dist/installers/*
           compression-level: 0     # the installers are already compressed
 
@@ -81,39 +81,39 @@ jobs:
           QT_QPA_PLATFORM: offscreen
       - run: python -m app.main --selftest
       - name: Build bundle
-        run: pyinstaller --noconfirm installers/seismograph.spec
+        run: pyinstaller --noconfirm installers/seisstation.spec
       - name: Build installer
         shell: pwsh
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y }
           $version = python -c "import app; print(app.__version__)"
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" installers\windows\seismograph.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" installers\windows\seisstation.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Install, check, launch and uninstall
         shell: pwsh
         run: |
           $setup = Get-ChildItem dist\installers\*.exe | Select-Object -First 1
-          $p = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/ALLUSERS','/DIR=C:\SeismographTest' -Wait -PassThru
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/ALLUSERS','/DIR=C:\SeisStationTest' -Wait -PassThru
           if ($p.ExitCode) { throw "installer failed: $($p.ExitCode)" }
           # the program has no console, so only the exit code reports the self-test
           $report = "$env:RUNNER_TEMP\selftest.txt"
-          $t = Start-Process C:\SeismographTest\seismograph.exe -ArgumentList '--selftest','--report',$report -PassThru
+          $t = Start-Process C:\SeisStationTest\seisstation.exe -ArgumentList '--selftest','--report',$report -PassThru
           $null = $t.Handle   # keeps the exit code readable
           if (-not $t.WaitForExit(180000)) { $t.Kill(); throw "self-test timed out" }
           Get-Content $report
           if ($t.ExitCode) { throw "installed self-test failed: $($t.ExitCode)" }
-          $app = Start-Process C:\SeismographTest\seismograph.exe -ArgumentList '--simulate','--home',"$env:RUNNER_TEMP\sg" -PassThru
+          $app = Start-Process C:\SeisStationTest\seisstation.exe -ArgumentList '--simulate','--home',"$env:RUNNER_TEMP\sg" -PassThru
           Start-Sleep -Seconds 25
           Get-Content "$env:RUNNER_TEMP\sg\logs\*.log"
           if ($app.HasExited) { throw "application exited early: $($app.ExitCode)" }
           Stop-Process -Id $app.Id -Force
           Get-Process QtWebEngineProcess -ErrorAction SilentlyContinue | Stop-Process -Force
           Start-Sleep -Seconds 3
-          $u = Start-Process C:\SeismographTest\unins000.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait -PassThru
+          $u = Start-Process C:\SeisStationTest\unins000.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait -PassThru
           if ($u.ExitCode) { throw "uninstall failed: $($u.ExitCode)" }
       - uses: actions/upload-artifact@v4
         with:
-          name: seismograph-windows
+          name: seisstation-windows
           path: dist/installers/*
           compression-level: 0     # the installers are already compressed
 

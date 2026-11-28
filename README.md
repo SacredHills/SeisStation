@@ -1,4 +1,4 @@
-# SEISMOGRAPH
+# SeisStation
 
 A native desktop seismograph for **Raspberry Shake** instruments, for Windows 10/11 and Linux.
 

@@ -17,8 +17,8 @@ def draw(n):
         path.lineTo(x, 128 - 88*env*math.sin((x-128)/8.0))
     pen = QPen(QColor("#5aa9ff"),9); pen.setCapStyle(Qt.PenCapStyle.RoundCap); pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
     p.setPen(pen); p.setBrush(Qt.BrushStyle.NoBrush); p.drawPath(path); p.end(); return im
-assert draw(512).save("assets/icons/seismograph.png")
-for n in (16,32,48,64,128,256): assert draw(n).save(f"assets/icons/seismograph-{n}.png")
+assert draw(512).save("assets/icons/seisstation.png")
+for n in (16,32,48,64,128,256): assert draw(n).save(f"assets/icons/seisstation-{n}.png")
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice
 blobs=[]
 for n in (16,32,48,64,128,256):
@@ -26,4 +26,4 @@ for n in (16,32,48,64,128,256):
 off=6+16*len(blobs); head=struct.pack("<HHH",0,1,len(blobs)); body=b""
 for n,d in blobs:
     head+=struct.pack("<BBBBHHII",n%256,n%256,0,0,1,32,len(d),off); off+=len(d); body+=d
-open("assets/icons/seismograph.ico","wb").write(head+body)
+open("assets/icons/seisstation.ico","wb").write(head+body)

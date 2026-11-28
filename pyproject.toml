@@ -3,14 +3,14 @@ requires = ["setuptools>=75"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "seismograph"
+name = "seisstation"
 dynamic = ["version", "dependencies"]
 description = "Desktop digital and mechanical-drum seismograph for Raspberry Shake instruments"
 readme = "README.md"
 requires-python = ">=3.11"
 
 [project.scripts]
-seismograph = "app.main:main"
+seisstation = "app.main:main"
 
 [tool.setuptools.dynamic]
 version = {attr = "app.__version__"}

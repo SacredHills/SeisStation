@@ -34,7 +34,7 @@ class Header(QWidget):
         super().__init__(parent)
         self.setObjectName("header")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
-        title = QLabel("SEISMOGRAPH")
+        title = QLabel("SeisStation")
         title.setObjectName("title")
         self.mode = QLabel()
         self.mode.setObjectName("dim")

@@ -204,7 +204,7 @@ class RecordingManager:
             raise ValueError("This recording is still being written")
         if target.is_dir():
             if not (target / er.INFO).exists():
-                raise ValueError("Not a SEISMOGRAPH recording folder")
+                raise ValueError("Not a SeisStation recording folder")
             shutil.rmtree(target)
         else:
             target.unlink(missing_ok=True)

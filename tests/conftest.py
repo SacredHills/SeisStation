@@ -19,7 +19,7 @@ T0 = 1_750_000_000.0
 
 @pytest.fixture(autouse=True)
 def isolated_home(tmp_path, monkeypatch):
-    monkeypatch.setenv("SEISMOGRAPH_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("SEISSTATION_HOME", str(tmp_path / "home"))
 
 
 @pytest.fixture
