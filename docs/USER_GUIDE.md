@@ -1,0 +1,84 @@
+# User guide
+
+## First start
+
+1. **Settings → Station**: codes, coordinates and instrument model.
+2. **Settings → Raspberry Shake**: choose the acquisition mode ([setup guide](RASPBERRY_SHAKE_SETUP.md)),
+   then **Connect / apply**.
+3. No instrument? Choose mode `simulation`. A banner marks the mode, and **Inject test signal** creates
+   impulses, tones, an earthquake-like signal, gaps, packet loss or an interruption.
+
+## Header
+
+Shows the page, connection state (Connected, Connecting, Disconnected, Reconnecting, Data unavailable,
+Data quality warning — hover for the reason), acquisition method, station, recording and alert state and
+UTC time. *Digital* / *Mechanical Drum* switch views. Switching never interrupts acquisition, detection or
+recording.
+
+## Digital Seismograph
+
+* **Window** presets from 10 s to 1 h, or *Custom*. Dragging or scrolling a live trace changes the window.
+* **Pause** freezes the display only. While paused, drag, scroll or use ◀ ▶ to look back.
+* **Auto scale**, **Amp + / −**, counts or physical units, display band-pass, channel visibility.
+* Move the pointer over a trace to read time and amplitude. Red lines mark triggers; shaded areas are gaps.
+* **Spectrogram**: channel and palette above the plot; FFT size, overlap, window, scale, frequency and dB
+  limits in Settings. Scroll to zoom frequency. **Export image** saves a PNG.
+* **Map**: *Local* (station, radius circle) and *Worldwide*. Filter by magnitude, depth, period and region;
+  click a marker for details. Automatic zoom pauses for a while after you move the map. Marker size shows
+  magnitude, colour shows depth. Online tiles are optional (Settings → Map); respect the provider's policy.
+
+## Mechanical Drum
+
+One revolution takes 60/RPM seconds and the stylus advances along the paper by the set amount. A full sheet
+is replaced by a new one. Position depends on UTC time, so the drum cannot drift from the data. The pen is
+lifted where there are no data. Drag to rotate the camera and scroll to zoom (3D), or pick a view.
+Amplitude gain and needle sensitivity only change the drawing; see [calibration](CALIBRATION.md).
+The paper is drawn from the live buffer, so after a restart it begins empty; replay a recording to see
+older data.
+
+## Earthquake Events
+
+* **Local detections**: search and sort; open details to add a review status and notes, compare with USGS,
+  view waveform, spectrogram or drum replay, export, or delete (this also deletes the event's files).
+* **USGS catalogue**: query by time, magnitude, depth, distance or latitude/longitude box. Results are
+  cached for offline use. Details include the official page and ShakeMap links when available.
+* **Alert history**.
+
+"Potential match" means the trigger time agrees with the predicted P arrival and the magnitude is plausible
+at that distance; "Possible match" is weaker. Neither is a confirmation.
+
+## Detection and alerts
+
+The STA/LTA detector needs one LTA window of data after start-up or a gap before it can trigger. Raise the
+trigger threshold if traffic or footsteps trigger it. Alerts have separate local and USGS settings,
+cooldowns, quiet hours (silence sound and pop-ups) and optional repetition. **Acknowledge** silences an
+alert and never stops recording. To keep running with the window closed, enable
+*Settings → General → Keep running in tray* (needs a system tray; some Linux desktops have none).
+Alerts are not delivered while the computer sleeps or the application is not running.
+
+## Recordings and audio
+
+See [recording and export](SAC_EXPORT.md). The **Audio Playback** page turns recorded ground motion into
+sound by time compression (100× turns 10 minutes into 6 seconds), with optional pitch, gain and loop, and
+exports WAV. It is not a microphone recording.
+
+## Settings
+
+Changes are saved immediately. *General* exports and imports all settings as a file. Each page can restore
+its defaults.
+
+## Troubleshooting
+
+| Problem | What to check |
+|---|---|
+| Data unavailable (UDP) | DATACAST destination and port, firewall, another program using the port |
+| Reconnecting (SeedLink) | host (try the IP address), port 18000, channel list, station codes |
+| Data quality warning | gaps or late data; check Wi-Fi and the diagnostics on the Raspberry Shake page |
+| No detections | channel list under Detection; wait for the LTA warm-up; lower the threshold |
+| No USGS events | Internet access; *Settings → USGS → Update now* shows the error |
+| Basic map instead of MapLibre | no WebGL, or running as root on Linux; the message under the map says why |
+| 2D drum instead of 3D | no 3D graphics support; the message above the drum says why |
+| No sound | output device; alert volume; quiet hours |
+
+Logs are in the `logs` folder of the data directory; set *Log level* to DEBUG for more detail. If the
+database is damaged, the newest good backup is restored automatically at start-up.

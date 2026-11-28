@@ -1,0 +1,129 @@
+"""Real widgets driven off-screen with SIMULATION data."""
+import time
+
+import pytest
+
+from app.app_config import SCHEMA
+from app.app_controller import AppController
+from app.integrations.usgs_client import UsgsClient
+
+
+@pytest.fixture
+def window(qapp, tmp_path):
+    from app.ui.main_window import MainWindow
+    controller = AppController(tmp_path, usgs_client=UsgsClient(1))
+    controller.settings.set("connection", mode="simulation")
+    controller.settings.set("storage", recordings_dir=str(tmp_path / "rec"), min_free_mb=0)
+    controller.settings.set("map", renderer="basic")
+    controller.settings.set("drum", renderer="2d")
+    controller.settings.set("alerts", sound=False, desktop=False)
+    main = MainWindow(controller)
+    main.resize(1300, 800)
+    main.show()
+    yield main
+    main.quitting = True
+    main.close()
+    controller.shutdown()
+
+
+def pump(qapp, seconds=0.2, until=None):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        qapp.processEvents()
+        if until and until():
+            return True
+        time.sleep(0.01)
+    return bool(until and until())
+
+
+def test_every_setting_has_an_editor(window):
+    for section, (_, fields) in SCHEMA.items():
+        page = window.settings_view.pages[section]
+        assert set(page.editors) == {f.key for f in fields}
+
+
+def test_editor_changes_real_setting(window):
+    window.settings_view.pages["waveform"].editors["line_width"].editor.setValue(2.5)
+    assert window.controller.settings.get("waveform", "line_width") == 2.5
+
+
+def test_mode_switch_keeps_acquisition_and_recording(qapp, window):
+    controller = window.controller
+    window.connect_station()
+    assert pump(qapp, 6, lambda: controller.buffer.bounds() is not None)
+    controller.start_manual_recording()
+    samples = []
+    for page in (0, 1, 2, 3, 4, 5, 1, 0):
+        window.sidebar.setCurrentRow(page)
+        pump(qapp, 0.5)
+        samples.append(controller.buffer.nbytes)
+    assert controller.acquisition.running and controller.manual_recording
+    assert samples == sorted(samples) and samples[-1] > samples[0]
+    assert window.digital.waveform.range is not None
+    assert not window.simulation_banner.isHidden()
+
+
+def test_replay_opens_in_each_view_and_returns_to_live(qapp, window):
+    controller = window.controller
+    window.connect_station()
+    pump(qapp, 2.5)
+    controller.start_manual_recording()
+    pump(qapp, 2.5)
+    controller.stop_manual_recording()
+    pump(qapp, 0.5)
+    assert controller.recorder.flush()
+    path = controller.repos.recordings.all(kind="manual")[0].path
+    for view, page in (("waveform", 0), ("drum", 1), ("audio", 4)):
+        window.actions_.open(path, view)
+        assert pump(qapp, 10, lambda: window.sidebar.currentRow() == page)
+        window.sidebar.setCurrentRow(2)
+    assert window.digital.waveform.buffer is not controller.buffer
+    assert pump(qapp, 10, lambda: window.audio.samples is not None)
+    window.digital.show_live()
+    window.drum.show_live()
+    assert window.digital.waveform.buffer is controller.buffer and window.drum.drum.playback is None
+
+
+def test_acknowledge_keeps_recording(qapp, window):
+    controller = window.controller
+    controller.notifications._raise("local", "t", "m", "1", 0)
+    window.update_status()
+    assert not window.alert_banner.isHidden()
+    controller.start_manual_recording()
+    window.acknowledge()
+    assert window.alert_banner.isHidden() and controller.manual_recording
+
+
+def test_history_pages_refresh(window):
+    window.sidebar.setCurrentRow(2)
+    for index in range(window.events.tabs.count()):
+        window.events.tabs.setCurrentIndex(index)
+    window.sidebar.setCurrentRow(3)
+
+
+def test_detail_and_export_dialogs(window):
+    from app.models.seismic_event import SeismicEvent
+    from app.models.usgs_event import UsgsEvent
+    from app.processing.event_matcher import Match
+    from app.ui.actions import ExportDialog
+    from app.ui.event_details import LocalEventDialog, UsgsEventDialog
+    from conftest import T0, segment
+
+    controller = window.controller
+    event = SeismicEvent(None, "AM.R0000.00.EHZ", T0, T0 + 5, 100.0, 6.0)
+    event_id = controller.repos.events.save(event)
+    controller.repos.usgs.upsert([UsgsEvent("t1", T0 - 30, 1.0, 2.0, None, None, place="Test <place>")])
+    controller.repos.associations.replace(event_id, [Match("t1", "Possible match", 0.5, 100.0, T0, None, "why")])
+    local = LocalEventDialog(controller, window.actions_, event_id)
+    assert "Possible match" in local.matches.toPlainText() and "Test <place>" in local.matches.toPlainText()
+    local.notes.setPlainText("checked")
+    local._save()
+    assert controller.repos.events.get(event_id).notes == "checked"
+    assert UsgsEventDialog(controller, "t1").quake.magnitude is None
+    export = ExportDialog([segment(n=1000)])
+    assert export.selection()[0].npts == 1000
+    export.first.setValue(2.0)
+    export.last.setValue(4.0)
+    assert export.selection()[0].npts == 200
+    window.sidebar.setCurrentRow(2)
+    assert window.events.local.table.rowCount() == 1

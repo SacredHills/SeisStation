@@ -1,0 +1,21 @@
+# Third-party components
+
+Distributed packages include these components under their own licences. Review them before redistributing;
+several have copyleft terms that affect how the application may be licensed.
+
+| Component | Licence |
+|---|---|
+| Qt 6 / PySide6 (including Qt Quick 3D and Qt WebEngine/Chromium) | LGPL-3.0 / GPL (Qt Quick 3D is offered under GPL-3.0 or a commercial licence) |
+| ObsPy | LGPL-3.0 |
+| NumPy, SciPy | BSD-3-Clause |
+| PyQtGraph | MIT |
+| Matplotlib | Matplotlib licence (BSD style) |
+| SQLAlchemy | MIT |
+| Requests | Apache-2.0 |
+| lxml, psutil | BSD-3-Clause |
+| MapLibre GL JS | BSD-3-Clause (`assets/maps/MAPLIBRE_LICENSE.txt`) |
+| Natural Earth map data | Public domain |
+| Python | PSF licence |
+| PyInstaller bootloader | GPL-2.0 with an exception for packaged applications |
+
+Earthquake data: U.S. Geological Survey. Optional map tiles: the configured provider's terms apply.

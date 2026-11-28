@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>loading</title>
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'self' file: blob: data:; script-src 'self' file: 'unsafe-inline' 'unsafe-eval'; style-src 'self' file: 'unsafe-inline'; img-src * data: blob: file:; connect-src * data: blob:; worker-src blob:">
+<link rel="stylesheet" href="../maps/maplibre-gl.css">
+<style>
+  html, body, #map { margin: 0; height: 100%; background: #0b0e14; font-family: sans-serif; }
+  .maplibregl-popup-content { background: #161b26; color: #e5e9f0; white-space: pre-line; font-size: 12px; }
+  .maplibregl-popup-tip { display: none; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<script src="../maps/maplibre-gl.js"></script>
+<script>
+"use strict";
+let map = null, ready = false, counter = 0, popup = null;
+function tell(kind, value) { document.title = kind + "|" + (++counter) + "|" + (value || ""); }
+const empty = { type: "FeatureCollection", features: [] };
+
+function init(config, basemap) {
+  try {
+    const style = {
+      version: 8,
+      sources: { land: { type: "geojson", data: basemap, attribution: config.tiles ? "" : config.attribution } },
+      layers: [
+        { id: "sea", type: "background", paint: { "background-color": "#0b1220" } },
+        { id: "land", type: "fill", source: "land", paint: { "fill-color": "#1d2636" } },
+        { id: "borders", type: "line", source: "land", paint: { "line-color": "#46556f", "line-width": 0.7 } }
+      ]
+    };
+    if (config.tiles) {
+      style.sources.tiles = { type: "raster", tiles: [config.tiles], tileSize: 256, maxzoom: 19,
+                              attribution: config.attribution };
+      style.layers.push({ id: "tiles", type: "raster", source: "tiles" });
+    }
+    map = new maplibregl.Map({ container: "map", style: style, center: [0, 20], zoom: 1, minZoom: -2, renderWorldCopies: true,
+                               attributionControl: { compact: false } });
+    map.addControl(new maplibregl.NavigationControl(), "top-right");
+    map.addControl(new maplibregl.ScaleControl({ unit: "metric" }));
+    map.on("load", () => {
+      map.addSource("circle", { type: "geojson", data: empty });
+      map.addSource("events", { type: "geojson", data: empty });
+      map.addSource("station", { type: "geojson", data: empty });
+      map.addLayer({ id: "circle", type: "line", source: "circle",
+                     paint: { "line-color": "#7c6cf2", "line-width": 1.5, "line-dasharray": [3, 2] } });
+      map.addLayer({ id: "events", type: "circle", source: "events",
+                     paint: { "circle-radius": ["get", "radius"], "circle-color": ["get", "color"],
+                              "circle-opacity": 0.75, "circle-stroke-width": 1, "circle-stroke-color": "#ffffff" } });
+      map.addLayer({ id: "selected", type: "circle", source: "events", filter: ["==", ["get", "id"], ""],
+                     paint: { "circle-radius": ["+", ["get", "radius"], 5], "circle-color": "rgba(0,0,0,0)",
+                              "circle-stroke-width": 3, "circle-stroke-color": "#ffffff" } });
+      map.addLayer({ id: "station", type: "circle", source: "station",
+                     paint: { "circle-radius": 7, "circle-color": "#2f6fed", "circle-stroke-width": 3,
+                              "circle-stroke-color": "#ffffff" } });
+      map.on("click", "events", (e) => tell("select", e.features[0].properties.id));
+      map.on("mousemove", "events", (e) => {
+        map.getCanvas().style.cursor = "pointer";
+        if (!popup) popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false });
+        popup.setLngLat(e.features[0].geometry.coordinates).setText(e.features[0].properties.summary).addTo(map);
+      });
+      map.on("mouseleave", "events", () => { map.getCanvas().style.cursor = ""; if (popup) popup.remove(); });
+      ready = true;
+      tell("ready");
+    });
+    // only movements started by the person count as interaction
+    ["dragstart", "zoomstart", "rotatestart", "pitchstart"].forEach((name) =>
+      map.on(name, (e) => { if (e.originalEvent) tell("interact"); }));
+    map.on("wheel", () => tell("interact"));
+    map.on("error", (e) => console.warn(e.error && e.error.message));
+  } catch (error) {
+    tell("error", String(error.message || error));
+  }
+}
+function setData(events, station, circle, selected) {
+  if (!ready) return;
+  map.getSource("events").setData(events);
+  map.getSource("station").setData(station);
+  map.getSource("circle").setData(circle);
+  map.setFilter("selected", ["==", ["get", "id"], selected || ""]);
+}
+function fit(w, s, e, n) { if (ready) map.fitBounds([[w, s], [e, n]], { padding: 30, maxZoom: 9, duration: 600 }); }
+tell("page");
+</script>
+</body>
+</html>

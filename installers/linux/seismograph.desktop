@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=SEISMOGRAPH
+GenericName=Seismograph
+Comment=Digital and mechanical drum seismograph for Raspberry Shake
+Exec=seismograph
+Icon=seismograph
+Terminal=false
+Categories=Science;Education;Geoscience;
+Keywords=earthquake;seismic;raspberry shake;
+StartupWMClass=seismograph

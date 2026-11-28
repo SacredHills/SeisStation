@@ -1,0 +1,120 @@
+name: Test and build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libegl1 libgl1 libopengl0 libgl1-mesa-dri libfontconfig1 libdbus-1-3 \
+            libnss3 libnspr4 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 \
+            libx11-xcb1 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 libasound2 libpulse0 \
+            desktop-file-utils
+      - run: pip install -r requirements-dev.txt
+      - run: pyflakes app tests tools
+      - run: python -m pytest -q
+        env:
+          QT_QPA_PLATFORM: offscreen
+      - run: python -m app.main --selftest
+      - run: desktop-file-validate installers/linux/seismograph.desktop
+      - name: Build bundle
+        run: pyinstaller --noconfirm installers/seismograph.spec
+      - name: Build .deb
+        run: installers/linux/build_deb.sh
+      - name: Build AppImage
+        run: |
+          curl -fsSL -o /tmp/appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x /tmp/appimagetool
+          APPIMAGETOOL=/tmp/appimagetool APPIMAGE_EXTRACT_AND_RUN=1 installers/linux/build_appimage.sh
+      - name: Install and check the .deb
+        run: |
+          sudo apt-get install -y ./dist/installers/*.deb
+          seismograph --selftest
+          # launch the installed application with a display for a short while
+          status=0
+          xvfb-run -a timeout 25 seismograph --simulate --home /tmp/sg-launch || status=$?
+          cat /tmp/sg-launch/logs/*.log
+          test "$status" = 124
+          sudo apt-get remove -y seismograph
+          test ! -e /opt/seismograph/seismograph
+      - name: Check the AppImage
+        run: APPIMAGE_EXTRACT_AND_RUN=1 dist/installers/*.AppImage --selftest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seismograph-linux
+          path: dist/installers/*
+
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+        env:
+          QT_QPA_PLATFORM: offscreen
+      - run: python -m app.main --selftest
+      - name: Build bundle
+        run: pyinstaller --noconfirm installers/seismograph.spec
+      - name: Build installer
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y }
+          $version = python -c "import app; print(app.__version__)"
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" installers\windows\seismograph.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Install, check, launch and uninstall
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist\installers\*.exe | Select-Object -First 1
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/ALLUSERS','/DIR=C:\SeismographTest' -Wait -PassThru
+          if ($p.ExitCode) { throw "installer failed: $($p.ExitCode)" }
+          # the program has no console, so only the exit code reports the self-test
+          $report = "$env:RUNNER_TEMP\selftest.txt"
+          $t = Start-Process C:\SeismographTest\seismograph.exe -ArgumentList '--selftest','--report',$report -PassThru
+          $null = $t.Handle   # keeps the exit code readable
+          if (-not $t.WaitForExit(180000)) { $t.Kill(); throw "self-test timed out" }
+          Get-Content $report
+          if ($t.ExitCode) { throw "installed self-test failed: $($t.ExitCode)" }
+          $app = Start-Process C:\SeismographTest\seismograph.exe -ArgumentList '--simulate','--home',"$env:RUNNER_TEMP\sg" -PassThru
+          Start-Sleep -Seconds 25
+          Get-Content "$env:RUNNER_TEMP\sg\logs\*.log"
+          if ($app.HasExited) { throw "application exited early: $($app.ExitCode)" }
+          Stop-Process -Id $app.Id -Force
+          Get-Process QtWebEngineProcess -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep -Seconds 3
+          $u = Start-Process C:\SeismographTest\unins000.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait -PassThru
+          if ($u.ExitCode) { throw "uninstall failed: $($u.ExitCode)" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seismograph-windows
+          path: dist/installers/*
+
+  live-usgs:
+    runs-on: ubuntu-22.04
+    continue-on-error: true   # depends on an external service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install requests==2.34.2
+      - run: python tools/live_usgs_check.py

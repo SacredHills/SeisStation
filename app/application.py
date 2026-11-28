@@ -1,0 +1,100 @@
+"""Application start-up."""
+from __future__ import annotations
+
+import argparse
+import importlib
+import logging
+import os
+import sys
+from pathlib import Path
+
+from app import APP_NAME, __version__
+from app.utilities.logging import setup_logging
+from app.utilities.platform_utils import asset_path, data_dir
+
+log = logging.getLogger(__name__)
+
+
+def parse_args(argv):
+    parser = argparse.ArgumentParser(prog="seismograph", description="SEISMOGRAPH desktop seismograph")
+    parser.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
+    parser.add_argument("--home", type=Path, help="folder for database, logs and settings")
+    parser.add_argument("--simulate", action="store_true",
+                        help="start in SIMULATION mode with synthetic data (saved as the connection mode)")
+    parser.add_argument("--selftest", action="store_true",
+                        help="run a short end-to-end check in a temporary folder and exit")
+    parser.add_argument("--report", type=Path, help="with --selftest: also write the results to this file")
+    return parser.parse_known_args(argv)
+
+
+def create_application(argv):
+    from PySide6.QtCore import QCoreApplication, Qt
+    # required before the application object when web and 3D views share a window
+    QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
+    try:
+        importlib.import_module("PySide6.QtWebEngineWidgets")   # must be imported early
+    except ImportError as exc:
+        log.warning("Qt WebEngine is unavailable: %s", exc)
+    from PySide6.QtGui import QIcon
+    from PySide6.QtWidgets import QApplication
+    application = QApplication.instance() or QApplication(argv)
+    application.setApplicationName(APP_NAME)
+    application.setApplicationVersion(__version__)
+    application.setDesktopFileName("seismograph")
+    application.setWindowIcon(QIcon(str(asset_path("icons", "seismograph.png"))))
+    application.setStyle("Fusion")
+    application.setQuitOnLastWindowClosed(False)
+    return application
+
+
+def run(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    args, qt_args = parse_args(argv)
+    if args.selftest:
+        from app.selftest import run_selftest
+        if not args.report:
+            return run_selftest()
+        with args.report.open("w", encoding="utf-8") as handle:
+            def report(line):
+                print(line)
+                print(line, file=handle, flush=True)
+            return run_selftest(report)
+    if args.home:
+        os.environ["SEISMOGRAPH_HOME"] = str(args.home.resolve())
+    home = data_dir()
+    log_file = setup_logging(home / "logs", "INFO")
+    log.info("%s %s starting; data folder %s", APP_NAME, __version__, home)
+    application = create_application([sys.argv[0], *qt_args])
+    from PySide6.QtCore import QLockFile
+    from PySide6.QtWidgets import QMessageBox
+    lock = QLockFile(str(home / "seismograph.lock"))
+    lock.setStaleLockTime(0)
+    if not lock.tryLock(200):
+        QMessageBox.warning(None, APP_NAME, "SEISMOGRAPH is already running with this data folder.")
+        return 1
+    try:
+        from app.app_controller import AppController
+        from app.ui.main_window import MainWindow
+        controller = AppController(home)
+    except Exception as exc:
+        log.exception("Start-up failed")
+        QMessageBox.critical(None, APP_NAME, f"SEISMOGRAPH could not start:\n{exc}\n\nLog: {log_file}")
+        return 1
+    logging.getLogger().setLevel(controller.settings.get("general", "log_level"))
+    controller.settings.subscribe(lambda section, keys: section == "general" and logging.getLogger().setLevel(
+        controller.settings.get("general", "log_level")))
+    if args.simulate:
+        controller.settings.set("connection", mode="simulation")
+    window = MainWindow(controller)
+    window.show()
+    if controller.db.recovered_from:
+        QMessageBox.warning(window, APP_NAME, "The database was damaged and has been restored from a backup:\n"
+                                              f"{controller.db.recovered_from}")
+    controller.usgs.start()
+    if args.simulate or controller.settings.get("general", "autoconnect"):
+        window.connect_station()
+    try:
+        return application.exec()
+    finally:
+        controller.shutdown()
+        lock.unlock()

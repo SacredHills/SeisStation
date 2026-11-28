@@ -1,0 +1,93 @@
+"""Qt Quick 3D implementation of the drum renderer."""
+from __future__ import annotations
+
+from PySide6.QtCore import QByteArray, QSize, QUrl
+from PySide6.QtGui import QImage, QVector3D
+from PySide6.QtQuick import QQuickWindow, QSGRendererInterface
+from PySide6.QtQuick3D import QQuick3DGeometry, QQuick3DTextureData
+from PySide6.QtQuickWidgets import QQuickWidget
+
+from app.drum.drum_geometry import cylinder_mesh
+from app.drum.drum_renderer import VIEWS
+from app.utilities.platform_utils import asset_path
+
+STRIDE = 8 * 4
+
+
+class CylinderGeometry(QQuick3DGeometry):
+    def rebuild(self, radius: float, width: float) -> None:
+        vertices, indices = cylinder_mesh(radius, width)
+        attribute = QQuick3DGeometry.Attribute
+        self.clear()
+        self.setStride(STRIDE)
+        self.setVertexData(QByteArray(vertices.tobytes()))
+        self.setIndexData(QByteArray(indices.tobytes()))
+        self.setPrimitiveType(QQuick3DGeometry.PrimitiveType.Triangles)
+        self.addAttribute(attribute.Semantic.PositionSemantic, 0, attribute.ComponentType.F32Type)
+        self.addAttribute(attribute.Semantic.NormalSemantic, 12, attribute.ComponentType.F32Type)
+        self.addAttribute(attribute.Semantic.TexCoordSemantic, 24, attribute.ComponentType.F32Type)
+        self.addAttribute(attribute.Semantic.IndexSemantic, 0, attribute.ComponentType.U32Type)
+        self.setBounds(QVector3D(-width / 2, -radius, -radius), QVector3D(width / 2, radius, radius))
+        self.update()
+
+
+class PaperTexture(QQuick3DTextureData):
+    def upload(self, image: QImage) -> None:
+        self.setSize(QSize(image.width(), image.height()))
+        self.setFormat(QQuick3DTextureData.Format.RGBA8)
+        self.setHasTransparency(False)
+        self.setTextureData(QByteArray(bytes(image.constBits())))
+        self.update()
+
+
+class Drum3DRenderer(QQuickWidget):
+    is_3d = True
+
+    def __init__(self, parent=None):
+        api = QQuickWindow.graphicsApi()
+        if api == QSGRendererInterface.GraphicsApi.Software:
+            raise RuntimeError("only a software 2D scene graph is available")
+        super().__init__(parent)
+        self.setMinimumSize(360, 260)
+        self.setResizeMode(QQuickWidget.ResizeMode.SizeRootObjectToView)
+        self.geometry_item = CylinderGeometry()
+        self.texture_item = PaperTexture()
+        self.setSource(QUrl.fromLocalFile(str(asset_path("themes", "drum.qml"))))
+        if self.status() != QQuickWidget.Status.Ready:
+            raise RuntimeError("; ".join(e.toString() for e in self.errors()) or "QML scene failed to load")
+        self.root = self.rootObject()
+        self.root.setProperty("drumGeometry", self.geometry_item)
+        self.root.setProperty("paperData", self.texture_item)
+        self._key = None
+        self._shape = None
+        self.view = "perspective"
+        self.set_view(self.view)
+
+    def set_view(self, view: str) -> None:
+        self.view = view
+        pitch, yaw, distance, _ = VIEWS[view]
+        for name, value in (("pitch", pitch), ("yaw", yaw), ("distance", distance), ("targetX", 0.0)):
+            self.root.setProperty(name, value)
+
+    def reset_camera(self) -> None:
+        self.set_view(self.view)
+
+    def show_state(self, controller, state) -> None:
+        geometry = controller.geometry
+        shape = (geometry.radius_mm, geometry.width_mm)
+        if shape != self._shape:
+            self._shape = shape
+            self.geometry_item.rebuild(*shape)
+            self.root.setProperty("drumRadius", shape[0])
+            self.root.setProperty("drumWidth", shape[1])
+        key = (id(controller.surface), state.texture_revision)
+        if key != self._key:
+            self._key = key
+            self.texture_item.upload(controller.surface.image)
+        self.root.setProperty("drumAngle", state.angle)
+        axial = state.pose.axial_mm - geometry.width_mm / 2
+        self.root.setProperty("needleX", axial)
+        self.root.setProperty("carriageX", axial - state.pose.deflection_mm)
+        self.root.setProperty("writing", state.pose.writing)
+        if self.view == "closeup":
+            self.root.setProperty("targetX", axial - state.pose.deflection_mm)

@@ -1,0 +1,101 @@
+"""Keeps the paper in step with a data buffer, for live view or playback."""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+from app.drum import trace_renderer
+from app.drum.drum_animation import DrumClock
+from app.drum.drum_calibration import history_seconds
+from app.drum.drum_geometry import ChartGeometry
+from app.drum.paper_surface import PaperSurface
+from app.drum.stylus import StylusPose, stylus_pose
+from app.models.calibration_profile import CalibrationProfile
+
+
+@dataclass(frozen=True)
+class DrumState:
+    time: float
+    angle: float
+    pose: StylusPose
+    channel: str
+    texture_revision: int
+
+
+class DrumController:
+    def __init__(self, buffer, drum: dict, profile: CalibrationProfile):
+        self.buffer = buffer
+        self.playback = None
+        self.clock = DrumClock()
+        self.configure(drum, profile)
+
+    def configure(self, drum: dict, profile: CalibrationProfile) -> None:
+        self.drum, self.profile = dict(drum), profile
+        self.geometry = ChartGeometry.from_settings(self.drum)
+        self.surface = PaperSurface(self.geometry, self.drum)
+        self._painted = 0
+        self._signature = None
+
+    def set_source(self, buffer, playback=None) -> None:
+        self.buffer, self.playback = buffer, playback
+        self.clock.reset()
+        self.surface.sheet = None
+
+    @property
+    def channel(self) -> str:
+        channels = self.buffer.channels()
+        wanted = self.drum["channel"].strip()
+        if wanted:
+            return next((c for c in channels if c == wanted or c.endswith("." + wanted)), "")
+        return next((c for c in channels if c.endswith("HZ")), channels[0] if channels else "")
+
+    def update(self) -> DrumState:
+        nslc = self.channel
+        bounds = self.buffer.bounds(nslc) if nslc else None
+        if self.playback:
+            t = self.playback.position
+        else:
+            t = self.clock.now(bounds[1] if bounds else None)
+        geometry, surface = self.geometry, self.surface
+        sheet = geometry.sheet_of(t)
+        simulated = nslc.startswith("XX.SIMUL")
+        column = geometry.period / surface.width
+        sheet_first = int(math.floor(geometry.sheet_start(sheet) / column + 0.5))
+        data_end = min(t, bounds[1]) if bounds else sheet_first * column
+        last = int(math.floor(data_end / column + 1e-6))      # only complete columns
+        # Late or newly loaded data inside the painted area forces a repaint.
+        redraw = (surface.sheet != sheet or surface.simulated != simulated or last < self._painted - 2
+                  or self._history_changed(self._history(nslc, sheet)))
+        if redraw:
+            surface.new_sheet(sheet, simulated)
+            self._painted = sheet_first
+        history = history_seconds(self.drum) + 1.0
+        if nslc and last > self._painted:
+            segments = self.buffer.get(nslc, self._painted * column - history, last * column + column)
+            trace_renderer.paint(surface, segments, self.profile, self.drum, self._painted, last)
+            self._painted = last
+        self._signature = self._history(nslc, sheet)
+        recent = self.buffer.get(nslc, t - history, t + 0.5) if nslc else []
+        pose = stylus_pose(t, recent, self.profile, self.drum, geometry)
+        return DrumState(t, geometry.angle_degrees(t), pose, nslc, surface.revision)
+
+    def _history(self, nslc: str, sheet: int):
+        """What the buffer holds for the part of the sheet that is already painted."""
+        if not nslc:
+            return ("", (), None)
+        start = self.geometry.sheet_start(sheet)
+        painted = self._painted * self.geometry.period / self.surface.width
+        segments = self.buffer.get(nslc, start, painted) if painted > start else []
+        gaps = tuple((a.end, b.start) for a, b in zip(segments, segments[1:])
+                     if b.start - a.end > 0.5 * a.delta)
+        return (nslc, gaps, segments[0].start if segments else None)
+
+    def _history_changed(self, signature) -> bool:
+        old = self._signature
+        if old is None:
+            return False
+        if old[0] != signature[0]:
+            return True
+        filled = bool(set(old[1]) - set(signature[1]))
+        earlier = signature[2] is not None and (old[2] is None or signature[2] < old[2] - 1e-6)
+        return filled or earlier

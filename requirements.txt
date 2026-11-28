@@ -1,0 +1,13 @@
+# Runtime dependencies (pinned)
+PySide6==6.12.0
+numpy==2.5.5
+scipy==1.18.1
+obspy==1.5.2
+pyqtgraph==0.14.0
+requests==2.34.2
+psutil==7.2.2
+matplotlib==3.11.2
+SQLAlchemy==2.1.9
+lxml==6.2.0
+# ObsPy imports pkg_resources-era tooling at runtime on some platforms
+setuptools==84.2.1
