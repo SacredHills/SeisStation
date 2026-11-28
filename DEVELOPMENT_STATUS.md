@@ -18,7 +18,7 @@ PyInstaller, Inno Setup, .deb and AppImage scripts; GitHub Actions workflow; doc
 
 ## Tests performed (Ubuntu 24.04, Python 3.13, virtual display with software OpenGL)
 
-* `pytest`: 125 tests pass. They include real UDP sockets, a SeedLink test server (also read by ObsPy's
+* `pytest`: 126 tests pass. They include real UDP sockets, a SeedLink test server (also read by ObsPy's
   client), spectrogram accuracy on known tones, detection, calibration, drum mapping, SAC round trips,
   recording recovery, database, USGS parsing of synthetic documents, and off-screen interface tests.
 * `--selftest` from source, from the PyInstaller bundle and from the installed `.deb`.
@@ -37,7 +37,7 @@ PyInstaller, Inno Setup, .deb and AppImage scripts; GitHub Actions workflow; doc
 | 5–7 | Recovery, de-duplication, live waveform | Tested with test servers and simulation |
 | 8–9 | Spectrogram, palettes | Tested |
 | 10–13 | Maps and automatic zoom | Logic tested; maps inspected. Online tiles not tried; mouse interaction not exercised by a person |
-| 14 | USGS retrieval | **Not verified live** from the development environment (blocked). See the `live-usgs` job |
+| 14 | USGS retrieval | Feed, query and detail requests verified against the live service by the `live-usgs` job (28 Nov 2026); display of live results in the application not observed |
 | 15–17 | Detection, alerts, triggered recording | Tested with synthetic data; audible and tray alerts not heard/seen |
 | 18–21 | Drum | Tested and inspected |
 | 22–24 | SAC export/reopen, data unchanged | Tested |

@@ -50,7 +50,7 @@ def run_selftest(report=print) -> int:
             p, _ = times(30.0, 10.0)
             if not p:
                 raise RuntimeError("no P arrival")
-            return f"P at 30° = {p:.0f} s"
+            return f"P at 30 degrees = {p:.0f} s"
 
         check("travel-time model", travel_times)
 
@@ -105,7 +105,7 @@ def run_selftest(report=print) -> int:
             finally:
                 controller.shutdown()
 
-        check("simulation → display → recording → SAC", application)
+        check("simulation, display, recording, SAC", application)
         import logging
         logging.shutdown()
     report("SELF-TEST " + ("PASSED" if not failures else f"FAILED: {', '.join(failures)}"))

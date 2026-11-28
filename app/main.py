@@ -10,8 +10,12 @@ def main() -> int:
     multiprocessing.freeze_support()
     # windowed (console-less) builds have no standard streams; libraries expect them
     for name in ("stdout", "stderr"):
-        if getattr(sys, name) is None:
+        stream = getattr(sys, name)
+        if stream is None:
             setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))
+        elif hasattr(stream, "reconfigure"):
+            # legacy Windows code pages cannot print every character; never crash over it
+            stream.reconfigure(errors="replace")
     from app.application import run
     return run()
 
