@@ -2,16 +2,23 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QLabel, QMenu, QSplitter, QToolButton,
-                               QVBoxLayout, QWidget)
+from PySide6.QtGui import QColor, QIcon, QPixmap
+from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QDoubleSpinBox, QLabel, QMenu, QSplitter,
+                               QToolButton, QVBoxLayout, QWidget)
+
+from app.app_config import SCHEMA
 
 from app.ui.map_view import MapView
 from app.ui.spectrogram_view import SpectrogramView
-from app.ui.waveform_view import WaveformView
+from app.ui.waveform_view import DEFAULT_COLOR, WaveformView, channel_colors, with_channel_color
 from app.ui.widgets import PlaybackBar, button, row
 
 PRESETS = (("10 s", 10), ("30 s", 30), ("1 min", 60), ("5 min", 300), ("10 min", 600), ("30 min", 1800),
            ("1 hour", 3600))
+
+
+TRACE_COLORS = (("Blue", "#5aa9ff"), ("Green", "#4ade80"), ("Amber", "#fbbf24"), ("Red", "#f87171"),
+                ("Violet", "#a78bfa"), ("Cyan", "#22d3ee"), ("White", "#f8fafc"), ("Black", "#111827"))
 
 
 class DigitalMode(QWidget):
@@ -54,6 +61,12 @@ class DigitalMode(QWidget):
         self.menu = QMenu(self.channels)
         self.menu.aboutToShow.connect(self._channel_menu)
         self.channels.setMenu(self.menu)
+        self.colors = QToolButton()
+        self.colors.setText("Colors")
+        self.colors.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.color_menu = QMenu(self.colors)
+        self.color_menu.aboutToShow.connect(self._color_menu)
+        self.colors.setMenu(self.color_menu)
         self.map_toggle = button("Map", self._toggle_map, checkable=True)
         self.map_toggle.setChecked(True)
 
@@ -63,7 +76,7 @@ class DigitalMode(QWidget):
         layout.addLayout(row(QLabel("Window"), self.window_box, self.custom, self.pause, self.back, self.forward,
                              12, self.autoscale, button("Amp +", lambda: self._amplitude(0.5), tip="Zoom in"),
                              button("Amp −", lambda: self._amplitude(2.0), tip="Zoom out"), self.units,
-                             self.filter, self.channels, self.map_toggle))
+                             self.filter, self.channels, self.colors, self.map_toggle))
         layout.addWidget(self.playback_bar)
         left = QSplitter(Qt.Orientation.Vertical)
         left.addWidget(self.waveform)
@@ -168,6 +181,64 @@ class DigitalMode(QWidget):
             action.setChecked(name not in hidden)
             action.toggled.connect(lambda on, n=name: self.settings.set(
                 "waveform", hidden_channels=",".join(sorted(hidden - {n} if on else hidden | {n}))))
+
+    def _codes(self) -> list[str]:
+        return sorted({c.split(".")[-1] for c in self.waveform.buffer.channels()})
+
+    def _color_menu(self) -> None:
+        menu = self.color_menu
+        menu.clear()
+        colors = channel_colors(self.settings.get("waveform", "colors"))
+        codes = self._codes()
+        for code in codes:
+            action = menu.addAction(self._swatch(colors.get(code, DEFAULT_COLOR)), f"{code} trace…")
+            action.triggered.connect(lambda _=False, c=code: self.choose_trace_color([c]))
+        every = sorted(set(codes) | set(colors))
+        menu.addAction("All traces, one color…").triggered.connect(
+            lambda _=False: self.choose_trace_color(every))
+        presets = menu.addMenu("All traces, preset")
+        for name, color in TRACE_COLORS:
+            presets.addAction(self._swatch(color), name).triggered.connect(
+                lambda _=False, v=color: self.set_trace_color(every, v))
+        menu.addSeparator()
+        background = self.settings.get("waveform", "background")
+        menu.addAction(self._swatch(background), "Background…").triggered.connect(
+            lambda _=False: self.choose_background())
+        menu.addAction("Reset colors").triggered.connect(lambda _=False: self.reset_colors())
+
+    @staticmethod
+    def _swatch(color: str) -> QIcon:
+        pixmap = QPixmap(14, 14)
+        pixmap.fill(QColor(color))
+        return QIcon(pixmap)
+
+    def choose_trace_color(self, codes: list[str]) -> None:
+        current = channel_colors(self.settings.get("waveform", "colors")).get(codes[0] if codes else "",
+                                                                              DEFAULT_COLOR)
+        color = QColorDialog.getColor(QColor(current), self, "Trace color")
+        if color.isValid():
+            self.set_trace_color(codes, color.name())
+
+    def set_trace_color(self, codes: list[str], color: str) -> None:
+        self.settings.set("waveform", colors=with_channel_color(
+            self.settings.get("waveform", "colors"), codes, color))
+        self.waveform.refresh()
+
+    def choose_background(self) -> None:
+        color = QColorDialog.getColor(QColor(self.settings.get("waveform", "background")), self,
+                                      "Waveform background")
+        if color.isValid():
+            self.set_background(color.name())
+
+    def set_background(self, color: str) -> None:
+        self.settings.set("waveform", background=color)
+        self.spectrogram.plot.setBackground(color)
+        self.waveform.refresh()
+
+    def reset_colors(self) -> None:
+        defaults = {f.key: f.default for f in SCHEMA["waveform"][1]}
+        self.settings.set("waveform", colors=defaults["colors"])
+        self.set_background(defaults["background"])
 
     def _toggle_map(self, on: bool) -> None:
         self.map.setVisible(on)

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFormLayout, QGroupBox, QLabel, QScrollArea,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QGroupBox, QLabel, QScrollArea,
                                QSplitter, QVBoxLayout, QWidget)
 
 from app.app_config import SCHEMA
@@ -12,7 +12,7 @@ from app.drum.drum_renderer import create_renderer
 from app.ui.widgets import PlaybackBar, SettingEditor, button, row
 from app.utilities.time_utils import iso
 
-LIVE_ONLY = {"view", "renderer", "playback_speed"}     # changes that keep the paper
+LIVE_ONLY = {"view", "renderer", "playback_speed", "follow_needle"}     # changes that keep the paper
 
 
 class DrumMode(QWidget):
@@ -35,6 +35,9 @@ class DrumMode(QWidget):
             self.view.addItem(text, key)
         self.view.setCurrentIndex(self.view.findData(self.settings.get("drum", "view")))
         self.view.activated.connect(self._view_changed)
+        self.follow = QCheckBox("Keep needle centered")
+        self.follow.setChecked(self.settings.get("drum", "follow_needle"))
+        self.follow.toggled.connect(lambda on: self.settings.set("drum", follow_needle=on))
         self.playback_bar = PlaybackBar(self.show_live)
         self.status = QLabel()
         self.status.setObjectName("dim")
@@ -49,8 +52,12 @@ class DrumMode(QWidget):
         column = QVBoxLayout(left)
         column.setContentsMargins(0, 0, 0, 0)
         column.addLayout(row(QLabel("Channel"), self.channel, QLabel("View"), self.view,
-                             button("Reset camera", lambda: self.renderer and self.renderer.reset_camera()),
                              button("Calibration…", open_calibration)))
+        self.mouse_hint = mouse = QLabel("Drag: turn · Right-drag or Shift-drag: move · Wheel: zoom")
+        mouse.setObjectName("dim")
+        mouse.setWordWrap(True)
+        column.addLayout(row(button("Center needle", self.center_needle), self.follow,
+                             button("Reset camera", self.reset_camera), mouse))
         column.addWidget(self.notice_label)
         column.addWidget(self.playback_bar)
         column.addWidget(self.holder, 1)
@@ -69,7 +76,7 @@ class DrumMode(QWidget):
         self.needle.setDecimals(3)
         self.needle.setKeyboardTracking(False)
         self.needle.valueChanged.connect(self._needle)
-        groups = (("Motion", ("rpm", "@time", "advance_mm", "chart_mode", "playback_speed")),
+        groups = (("Motion", ("rpm", "@time", "advance_mm", "chart_mode", "rotation", "playback_speed")),
                   ("Stylus (display)", ("amplitude_gain", "@needle", "zero_adjust_mm", "damping")),
                   ("Paper", ("grid_minor_seconds", "grid_major_seconds", "grid_axial_mm", "trace_px",
                              "trace_color")),
@@ -121,6 +128,9 @@ class DrumMode(QWidget):
             self._creating = False
         self.holder_layout.addWidget(self.renderer)
         self.renderer.set_view(self.settings.get("drum", "view"))
+        self.renderer.set_follow(self.settings.get("drum", "follow_needle"))
+        if not self.renderer.is_3d:
+            self.mouse_hint.setText("Drag: move · Wheel: zoom")
         self.notice_label.setText(self.notice)
         self.notice_label.setVisible(bool(self.notice))
 
@@ -142,6 +152,13 @@ class DrumMode(QWidget):
         if "view" in keys and self.renderer:
             self.view.setCurrentIndex(self.view.findData(self.settings.get("drum", "view")))
             self.renderer.set_view(self.settings.get("drum", "view"))
+        if "follow_needle" in keys:
+            follow = self.settings.get("drum", "follow_needle")
+            self.follow.blockSignals(True)
+            self.follow.setChecked(follow)
+            self.follow.blockSignals(False)
+            if self.renderer:
+                self.renderer.set_follow(follow)
         if "playback_speed" in keys and self.playback_bar.playback:
             self.playback_bar.playback.set_speed(self.settings.get("drum", "playback_speed"))
             self.playback_bar.set_playback(self.playback_bar.playback)
@@ -159,6 +176,16 @@ class DrumMode(QWidget):
             widget.blockSignals(True)
             widget.setValue(value)
             widget.blockSignals(False)
+
+    def center_needle(self) -> None:
+        self.settings.set("drum", follow_needle=True)
+        if self.renderer:
+            self.renderer.center_needle()
+
+    def reset_camera(self) -> None:
+        self.settings.set("drum", follow_needle=False)
+        if self.renderer:
+            self.renderer.reset_camera()
 
     def _needle(self, value: float) -> None:
         profile = self.controller.calibration()

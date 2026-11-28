@@ -8,14 +8,43 @@ import logging
 import math
 import os
 
+import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPen, QPolygonF, QTransform
+from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
 
 log = logging.getLogger(__name__)
 VIEWS = {"perspective": (-22.0, -24.0, 620.0, 0.0), "front": (0.0, 0.0, 560.0, 0.0),
          "side": (-8.0, -72.0, 620.0, 0.0), "closeup": (-8.0, -10.0, 230.0, None)}  # pitch, yaw, distance, target x
+
+
+def project_paper(around: np.ndarray, u_now: float, direction: int, cy: float, radius_px: float,
+                  first: int, last: int, width_px: int) -> np.ndarray:
+    """Front projection of the paper onto screen rows ``first``..``last``.
+
+    Each screen pixel keeps the darkest paper pixel it covers, so one-pixel grid
+    and trace lines survive where the cylinder turns away from the viewer.
+    """
+    edges = np.arange(first, last + 1, dtype=float)
+    angle = np.arcsin(np.clip((cy - edges) / radius_px, -1.0, 1.0))
+    position = (u_now + direction * angle / (2 * math.pi)) * len(around)
+    flipped = position[-1] < position[0]
+    if flipped:
+        position = position[::-1]
+    base = int(math.floor(position[0]))
+    stop = int(math.ceil(position[-1])) + 1
+    band = around.take(np.arange(base, stop), axis=0, mode="wrap")
+    starts = np.floor(position[:-1]).astype(np.intp) - base
+    # reduceat ends the final group at the end of the band; trim it to its own edge
+    band = band[:max(int(math.ceil(position[-1])) - base, int(starts[-1]) + 1)]
+    out = np.minimum.reduceat(band, starts, axis=0)
+    if flipped:
+        out = out[::-1]
+    if out.shape[1] > width_px:
+        columns = np.arange(width_px) * out.shape[1] // width_px
+        out = np.minimum.reduceat(out, columns, axis=1)
+    return np.ascontiguousarray(out)
 
 
 class Fallback2DRenderer(QWidget):
@@ -27,15 +56,44 @@ class Fallback2DRenderer(QWidget):
         self.setMinimumSize(360, 260)
         self._state = None
         self._controller = None
-        self._turned: QImage | None = None
+        self._around: np.ndarray | None = None      # paper as [around the drum, along the axis]
         self._key = None
         self.view = "perspective"
+        self.follow = False
+        self.zoom = 1.0
+        self.pan = QPointF(0, 0)
+        self._drag: QPointF | None = None
 
     def set_view(self, view: str) -> None:
         self.view = view
-        self.update()
+        self.reset_camera()
 
     def reset_camera(self) -> None:
+        self.zoom, self.pan = 1.0, QPointF(0, 0)
+        self.update()
+
+    def set_follow(self, follow: bool) -> None:
+        self.follow = follow
+        self.update()
+
+    def center_needle(self) -> None:
+        self.pan = QPointF(0, 0)
+        self.set_follow(True)
+
+    def mousePressEvent(self, event):
+        self._drag = event.position()
+
+    def mouseMoveEvent(self, event):
+        if self._drag is not None:
+            self.pan += event.position() - self._drag
+            self._drag = event.position()
+            self.update()
+
+    def mouseReleaseEvent(self, _event):
+        self._drag = None
+
+    def wheelEvent(self, event):
+        self.zoom = max(0.3, min(12.0, self.zoom * 1.0012 ** event.angleDelta().y()))
         self.update()
 
     def show_state(self, controller, state) -> None:
@@ -44,23 +102,26 @@ class Fallback2DRenderer(QWidget):
         if key != self._key:
             self._key = key
             # image rows become "around the drum" (top = later), columns = along the axis
-            self._turned = controller.surface.image.transformed(QTransform().rotate(-90))
+            image = controller.surface.image
+            pixels = np.frombuffer(image.constBits(), np.uint8).reshape(image.height(), image.width(), 4)
+            self._around = pixels.transpose(1, 0, 2).copy()
         self.update()
 
     def paintEvent(self, _event):
         painter = QPainter(self)
         painter.fillRect(self.rect(), QColor("#0b0e14"))
         state, controller = self._state, self._controller
-        if not state or self._turned is None:
+        if not state or self._around is None:
             painter.setPen(QColor("#8b93a7"))
             painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Mechanical drum")
             return
         geometry = controller.geometry
-        zoom = 2.6 if self.view == "closeup" else 1.0
+        zoom = (2.6 if self.view == "closeup" else 1.0) * self.zoom
         radius = geometry.radius_mm
         scale = min((self.width() - 90) / geometry.width_mm, (self.height() - 70) / (2 * radius)) * zoom
-        centre_axial = state.pose.axial_mm if self.view == "closeup" else geometry.width_mm / 2
-        cx, cy = self.width() / 2, self.height() / 2
+        rest = state.pose.axial_mm - state.pose.deflection_mm
+        centre_axial = rest if self.follow or self.view == "closeup" else geometry.width_mm / 2
+        cx, cy = self.width() / 2 + self.pan.x(), self.height() / 2 + self.pan.y()
         left = cx - centre_axial * scale
         width = geometry.width_mm * scale
         radius_px = radius * scale
@@ -73,24 +134,19 @@ class Fallback2DRenderer(QWidget):
         painter.drawRect(QRectF(left - 30, cy - 6, width + 60, 12))
         for x in (left - 36, left + width + 18):
             painter.drawRoundedRect(QRectF(x, cy - 18, 18, radius_px + 38), 4, 4)
-        # paper wrapped on the cylinder, strip by strip
-        image = self._turned
-        rows = image.height()
-        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        u_now = (state.time / geometry.period) % 1.0
         top, bottom = int(cy - radius_px), int(cy + radius_px)
-        step = 2
-        for y in range(max(top, 0), min(bottom, self.height()), step):
-            a0 = math.asin(max(-1.0, min(1.0, (cy - y) / radius_px)))
-            a1 = math.asin(max(-1.0, min(1.0, (cy - y - step) / radius_px)))
-            u_low = (u_now + a1 / (2 * math.pi)) % 1.0
-            span = max(1.0, (a0 - a1) / (2 * math.pi) * rows)
-            # turned image: row 0 holds u = 1
-            source_y = (1.0 - u_low) * rows - span
-            painter.drawImage(QRectF(left, y, width, step + 0.6), image,
-                              QRectF(0, source_y % rows, image.width(), min(span, rows - source_y % rows)))
+        first, last = max(top, 0), min(bottom, self.height())
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        if last > first:
+            u_now = (state.time / geometry.period) % 1.0
+            paper = project_paper(self._around, u_now, geometry.direction, cy, radius_px, first, last,
+                                  max(1, int(width)))
+            strip = QImage(paper.data, paper.shape[1], paper.shape[0], paper.shape[1] * 4,
+                           QImage.Format.Format_RGBA8888)
+            painter.drawImage(QRectF(left, first, width, last - first), strip)
+        # only a light rim, so lines stay readable up to the edges of the drum
         shade = QLinearGradient(0, top, 0, bottom)
-        for stop, alpha in ((0, 210), (0.18, 70), (0.42, 0), (0.6, 20), (1, 220)):
+        for stop, alpha in ((0, 45), (0.12, 0), (0.88, 0), (1, 55)):
             shade.setColorAt(stop, QColor(10, 8, 5, alpha))
         painter.fillRect(QRectF(left, top, width, bottom - top), shade)
         # stylus carriage, arm and needle

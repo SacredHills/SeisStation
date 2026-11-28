@@ -34,7 +34,8 @@ def test_timeline_mapping():
     assert (sheet, row, u) == (1000, 0, 0) and axial == MARGIN_MM
     sheet, row, u, axial = g.locate(base + 90)
     assert (sheet, row) == (1000, 1) and u == pytest.approx(0.5) and axial == pytest.approx(MARGIN_MM + 15)
-    assert g.angle_degrees(base + 15) == pytest.approx(90)
+    assert g.angle_degrees(base + 15) == pytest.approx(-90)          # default: the front moves up
+    assert geometry(rotation="down").angle_degrees(base + 15) == pytest.approx(90)
     assert g.sheet_of(base + g.sheet_seconds) == 1001                # predictable wrapping
     assert g.locate(base + g.sheet_seconds)[1] == 0
     assert g.locate(base - 1)[1] == g.rows - 1
@@ -217,10 +218,37 @@ def test_controller_playback_matches_full_render_and_handles_backfill(qapp):
     assert controller.surface.sheet == sheet + 1
 
 
-def test_cylinder_mesh_faces_outward():
-    vertices, indices = cylinder_mesh(10, 20, slices=16)
+@pytest.mark.parametrize("direction", (1, -1))
+def test_cylinder_mesh_faces_outward(direction):
+    vertices, indices = cylinder_mesh(10, 20, slices=16, direction=direction)
     positions, normals = vertices[:, :3], vertices[:, 3:6]
     for a, b, c in indices.reshape(-1, 3):
         face = np.cross(positions[b] - positions[a], positions[c] - positions[a])
         assert np.dot(face, normals[a] + normals[b] + normals[c]) > 0
     assert vertices[:, 6:].min() == 0 and vertices[:, 6:].max() == 1
+
+
+@pytest.mark.parametrize("rotation", ("up", "down"))
+def test_written_paper_sits_under_the_stylus_in_both_rotations(rotation):
+    """Paper for time t is at the front, and older paper has moved the chosen way."""
+    g = geometry(rotation=rotation)
+    t = g.sheet_start(1000) + 12.0
+    alpha = np.radians(g.angle_degrees(t))
+    def front(when):         # (height, depth) of that instant's paper after rotating the drum
+        theta = g.direction * 2 * np.pi * (when / g.period % 1.0)
+        return np.sin(theta - alpha), np.cos(theta - alpha)
+    assert front(t) == pytest.approx((0.0, 1.0), abs=1e-6)
+    older_height = front(t - 2.0)[0]
+    assert older_height > 0 if rotation == "up" else older_height < 0
+
+
+@pytest.mark.parametrize("direction", (1, -1))
+def test_2d_projection_keeps_one_pixel_lines_to_the_edges(direction):
+    from app.drum.drum_renderer import project_paper
+    around = np.full((2000, 40, 4), 240, np.uint8)
+    around[::50] = 10                                    # one pixel lines, 40 of them
+    out = project_paper(around, 0.31, direction, cy=200.0, radius_px=190.0, first=10, last=390, width_px=40)
+    assert out.shape == (380, 40, 4)
+    dark = out[:, 0, 0] < 100
+    runs = np.count_nonzero(np.diff(dark.astype(int)) == 1) + int(dark[0])
+    assert 19 <= runs <= 21                              # half the circumference is visible

@@ -25,6 +25,13 @@ def channel_colors(text: str) -> dict:
     return out
 
 
+def with_channel_color(text: str, codes, color: str) -> str:
+    """The "colors" setting with the given channels set to one color."""
+    colors = channel_colors(text)
+    colors.update({code.upper(): color for code in codes})
+    return ",".join(f"{name}={value}" for name, value in colors.items())
+
+
 class WaveformView(QWidget):
     range_changed = Signal(float, float)     # time range now shown
     user_zoomed = Signal(float)              # new window length chosen with the mouse
@@ -91,12 +98,17 @@ class WaveformView(QWidget):
         self.graphics.setBackground(cfg["background"])
         self._plots.clear()
         colors = channel_colors(cfg["colors"])
+        light = QColor(cfg["background"]).lightness() > 140
+        ink, text_color = ("#1f2937", "#111827") if light else ("#9aa4b8", "#c7cede")
         first = None
         for row, nslc in enumerate(channels):
             code = nslc.split(".")[-1]
             axis = pg.DateAxisItem(orientation="bottom", utcOffset=0)
             item = self.graphics.addPlot(row=row, col=0, axisItems={"bottom": axis})
-            item.setTitle(f"{nslc} · {describe_channel(code).description}", size="9pt", color="#c7cede")
+            item.setTitle(f"{nslc} · {describe_channel(code).description}", size="9pt", color=text_color)
+            for side in ("left", "bottom"):
+                item.getAxis(side).setPen(ink)
+                item.getAxis(side).setTextPen(ink)
             item.showGrid(x=cfg["show_grid"], y=cfg["show_grid"], alpha=0.18)
             item.getAxis("left").setWidth(80)
             item.hideButtons()
@@ -109,7 +121,8 @@ class WaveformView(QWidget):
             first = first or item
             curve = item.plot(pen=pg.mkPen(colors.get(code, DEFAULT_COLOR), width=cfg["line_width"]),
                               connect="finite")
-            cursor = pg.InfiniteLine(angle=90, pen=pg.mkPen("#ffffff", width=1, style=Qt.PenStyle.DashLine))
+            cursor = pg.InfiniteLine(angle=90, pen=pg.mkPen(text_color if light else "#ffffff", width=1,
+                                                          style=Qt.PenStyle.DashLine))
             cursor.hide()
             item.addItem(cursor, ignoreBounds=True)
             item.getViewBox().sigRangeChangedManually.connect(self._manual_range)

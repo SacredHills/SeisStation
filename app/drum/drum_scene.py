@@ -15,8 +15,8 @@ STRIDE = 8 * 4
 
 
 class CylinderGeometry(QQuick3DGeometry):
-    def rebuild(self, radius: float, width: float) -> None:
-        vertices, indices = cylinder_mesh(radius, width)
+    def rebuild(self, radius: float, width: float, direction: int) -> None:
+        vertices, indices = cylinder_mesh(radius, width, direction=direction)
         attribute = QQuick3DGeometry.Attribute
         self.clear()
         self.setStride(STRIDE)
@@ -60,21 +60,45 @@ class Drum3DRenderer(QQuickWidget):
         self.root.setProperty("paperData", self.texture_item)
         self._key = None
         self._shape = None
+        self._needle = None
+        self.follow = False
         self.view = "perspective"
         self.set_view(self.view)
 
     def set_view(self, view: str) -> None:
         self.view = view
         pitch, yaw, distance, _ = VIEWS[view]
-        for name, value in (("pitch", pitch), ("yaw", yaw), ("distance", distance), ("targetX", 0.0)):
+        for name, value in (("pitch", pitch), ("yaw", yaw), ("distance", distance),
+                            ("panOffset", QVector3D(0, 0, 0))):
             self.root.setProperty(name, value)
+        self._aim()
 
     def reset_camera(self) -> None:
         self.set_view(self.view)
 
+    def set_follow(self, follow: bool) -> None:
+        self.follow = follow
+        self._aim()
+
+    def center_needle(self) -> None:
+        self.root.setProperty("panOffset", QVector3D(0, 0, 0))
+        self.set_follow(True)
+
+    def _aim(self) -> None:
+        """Point the camera orbit at the needle, the carriage (close-up) or the drum."""
+        target = (0.0, -8.0, 0.0)
+        if self._needle:
+            needle, carriage, radius = self._needle
+            if self.follow:
+                target = (needle, 0.0, radius)
+            elif self.view == "closeup":
+                target = (carriage, -8.0, 0.0)
+        for name, value in zip(("targetX", "targetY", "targetZ"), target):
+            self.root.setProperty(name, value)
+
     def show_state(self, controller, state) -> None:
         geometry = controller.geometry
-        shape = (geometry.radius_mm, geometry.width_mm)
+        shape = (geometry.radius_mm, geometry.width_mm, geometry.direction)
         if shape != self._shape:
             self._shape = shape
             self.geometry_item.rebuild(*shape)
@@ -86,8 +110,11 @@ class Drum3DRenderer(QQuickWidget):
             self.texture_item.upload(controller.surface.image)
         self.root.setProperty("drumAngle", state.angle)
         axial = state.pose.axial_mm - geometry.width_mm / 2
+        carriage = axial - state.pose.deflection_mm
         self.root.setProperty("needleX", axial)
-        self.root.setProperty("carriageX", axial - state.pose.deflection_mm)
+        self.root.setProperty("carriageX", carriage)
         self.root.setProperty("writing", state.pose.writing)
-        if self.view == "closeup":
-            self.root.setProperty("targetX", axial - state.pose.deflection_mm)
+        # follow the resting position, so the view does not shake with the trace
+        self._needle = (carriage, carriage, geometry.radius_mm)
+        if self.follow or self.view == "closeup":
+            self._aim()

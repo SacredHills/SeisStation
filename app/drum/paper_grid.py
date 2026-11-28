@@ -3,13 +3,13 @@ from __future__ import annotations
 
 import numpy as np
 from PySide6.QtCore import QLineF, QPointF
-from PySide6.QtGui import QColor, QFont, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen, QTransform
 
 from app.drum.drum_geometry import MARGIN_MM, ChartGeometry
 from app.utilities.time_utils import to_datetime
 
-MINOR = QColor(196, 110, 90, 55)
-MAJOR = QColor(170, 70, 55, 120)
+MINOR = QColor(184, 92, 72, 105)
+MAJOR = QColor(155, 55, 42, 185)
 INK = QColor(110, 40, 30)
 
 
@@ -19,14 +19,14 @@ def draw_grid(painter: QPainter, geometry: ChartGeometry, drum: dict, px_per_mm:
     height = geometry.width_mm * px_per_mm
     period = geometry.period
     minor, major = drum["grid_minor_seconds"], drum["grid_major_seconds"]
-    for step, color, thickness in ((minor, MINOR, 1.0), (major, MAJOR, 1.6)):
+    for step, color, thickness in ((minor, MINOR, 1.6), (major, MAJOR, 2.6)):
         if step / period * width < 4:      # too dense to be legible
             continue
         painter.setPen(QPen(color, thickness))
         painter.drawLines([QLineF(x, 0, x, height) for x in np.arange(0, period, step) / period * width])
     axial = drum["grid_axial_mm"]
     for i, y in enumerate(np.arange(0, geometry.width_mm + 1e-6, axial) * px_per_mm):
-        painter.setPen(QPen(MAJOR if i % 5 == 0 else MINOR, 1.0))
+        painter.setPen(QPen(MAJOR if i % 5 == 0 else MINOR, 2.2 if i % 5 == 0 else 1.6))
         painter.drawLine(QLineF(0, y, width, y))
 
     font = QFont()
@@ -36,7 +36,14 @@ def draw_grid(painter: QPainter, geometry: ChartGeometry, drum: dict, px_per_mm:
 
     def label(x_px, y_px, text, turn=90):
         painter.save()
-        painter.translate(QPointF(x_px, y_px))
+        if geometry.direction < 0:
+            # u runs downward on the drum, so glyphs are mirrored in the image to
+            # read correctly on the cylinder; they keep the same box on the paper.
+            box = QTransform().rotate(turn).mapRect(QFontMetricsF(painter.font()).boundingRect(text))
+            painter.translate(QPointF(x_px + box.left() + box.right(), y_px))
+            painter.scale(-1, 1)
+        else:
+            painter.translate(QPointF(x_px, y_px))
         painter.rotate(turn)        # 90: reads left-to-right along the drum axis
         painter.drawText(QPointF(0, 0), text)
         painter.restore()

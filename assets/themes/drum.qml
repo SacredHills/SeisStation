@@ -15,6 +15,17 @@ Item {
     property real yaw: -24
     property real distance: 620
     property real targetX: 0
+    property real targetY: -8
+    property real targetZ: 0
+    property vector3d panOffset: Qt.vector3d(0, 0, 0)
+
+    // move the view in the plane of the screen by a mouse movement in pixels
+    function pan(dx, dy) {
+        var k = 2 * distance * Math.tan(20 * Math.PI / 180) / Math.max(1, height)
+        var right = orbit.mapDirectionToScene(Qt.vector3d(1, 0, 0))
+        var up = orbit.mapDirectionToScene(Qt.vector3d(0, 1, 0))
+        panOffset = panOffset.plus(right.times(-dx * k)).plus(up.times(dy * k))
+    }
 
     View3D {
         anchors.fill: parent
@@ -26,7 +37,8 @@ Item {
         }
 
         Node {
-            position: Qt.vector3d(root.targetX, -8, 0)
+            id: orbit
+            position: Qt.vector3d(root.targetX, root.targetY, root.targetZ).plus(root.panOffset)
             eulerRotation: Qt.vector3d(root.pitch, root.yaw, 0)
             PerspectiveCamera {
                 position: Qt.vector3d(0, 0, root.distance)
@@ -63,11 +75,12 @@ Item {
             Model {
                 geometry: root.drumGeometry
                 materials: PrincipledMaterial {
-                    roughness: 0.92
+                    // unlit: grid and trace keep full contrast right up to the edges
+                    lighting: PrincipledMaterial.NoLighting
                     baseColorMap: Texture {
+                        // no mipmaps: they are not rebuilt when the paper changes, which
+                        // leaves newly written trace invisible
                         textureData: root.paperData
-                        generateMipmaps: true
-                        mipFilter: Texture.Linear
                     }
                 }
             }
@@ -219,17 +232,24 @@ Item {
 
     MouseArea {
         anchors.fill: parent
+        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
         property real lastX: 0
         property real lastY: 0
         onPressed: (mouse) => { lastX = mouse.x; lastY = mouse.y }
         onPositionChanged: (mouse) => {
-            root.yaw = Math.max(-100, Math.min(100, root.yaw - (mouse.x - lastX) * 0.35))
-            root.pitch = Math.max(-85, Math.min(15, root.pitch - (mouse.y - lastY) * 0.35))
+            var dx = mouse.x - lastX
+            var dy = mouse.y - lastY
+            if ((mouse.buttons & (Qt.RightButton | Qt.MiddleButton)) || (mouse.modifiers & Qt.ShiftModifier)) {
+                root.pan(dx, dy)
+            } else {
+                root.yaw = root.yaw - dx * 0.35
+                root.pitch = Math.max(-89, Math.min(89, root.pitch - dy * 0.35))
+            }
             lastX = mouse.x
             lastY = mouse.y
         }
         onWheel: (wheel) => {
-            root.distance = Math.max(140, Math.min(2000, root.distance * Math.pow(0.999, wheel.angleDelta.y)))
+            root.distance = Math.max(60, Math.min(3000, root.distance * Math.pow(0.999, wheel.angleDelta.y)))
         }
     }
 }

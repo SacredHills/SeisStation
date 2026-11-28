@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import numpy as np
 import pyqtgraph as pg
-from PySide6.QtCore import QRectF
+from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QComboBox, QFileDialog, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QFileDialog, QLabel, QSlider, QVBoxLayout, QWidget
 
 from app.app_config import PALETTES
 from app.processing import spectrogram_processor as sp
@@ -54,6 +54,19 @@ class SpectrogramView(QWidget):
         layout.addLayout(row(QLabel("Spectrogram"), self.channel_box, QLabel("Palette"), self.palette_box,
                              button("Reset frequency zoom", self.reset_zoom),
                              button("Export image…", self.export_dialog), self.info))
+        self.sensitivity_slider = QSlider(Qt.Orientation.Horizontal)
+        self.sensitivity_slider.setRange(-80, 80)
+        self.sensitivity_slider.setFixedWidth(240)
+        self.sensitivity_slider.setAccessibleName("Spectrogram sensitivity")
+        self.sensitivity_slider.setToolTip("Right: weaker signals light up. Left: only strong signals show. "
+                                           "Display only.")
+        self.sensitivity_slider.valueChanged.connect(self.set_sensitivity)
+        self.sensitivity_label = QLabel()
+        self.sensitivity_label.setMinimumWidth(60)
+        layout.addLayout(row(QLabel("Sensitivity"), self.sensitivity_slider, self.sensitivity_label,
+                             button("Auto", self.auto_levels, tip="Fit the colors to the data on screen"),
+                             button("Reset", lambda: self.set_sensitivity(0))))
+        self._result = None
         axis = pg.DateAxisItem(orientation="bottom", utcOffset=0)
         self.plot = pg.PlotWidget(axisItems={"bottom": axis})
         self.plot.setBackground(settings.get("waveform", "background"))
@@ -69,12 +82,44 @@ class SpectrogramView(QWidget):
         self.bar = pg.ColorBarItem(values=(0, 1), interactive=False, width=12)
         self.bar.setImageItem(self.image, insert_in=self.plot.getPlotItem())
         layout.addWidget(self.plot, 1)
+        self._show_sensitivity()
+
+    def set_sensitivity(self, value: float) -> None:
+        self.settings.set("spectrogram", sensitivity_db=float(value))
+        self._show_sensitivity()
+        self._redraw()
+
+    def auto_levels(self) -> None:
+        """Choose the dB range from what is currently displayed."""
+        if self._result is None:
+            return
+        values = self._result[0][1]
+        values = values[np.isfinite(values)]
+        if not values.size:
+            return
+        low, high = np.percentile(values, (5, 99.5))
+        self.settings.set("spectrogram", db_min=float(np.floor(low)),
+                          db_max=float(max(np.ceil(high), np.floor(low) + 10)), sensitivity_db=0.0)
+        self._show_sensitivity()
+        self._redraw()
+
+    def _show_sensitivity(self) -> None:
+        value = self.settings.get("spectrogram", "sensitivity_db")
+        self.sensitivity_slider.blockSignals(True)
+        self.sensitivity_slider.setValue(int(round(value)))
+        self.sensitivity_slider.blockSignals(False)
+        self.sensitivity_label.setText(f"{value:+.0f} dB")
+
+    def _redraw(self) -> None:
+        if self._result is not None:
+            self._apply(*self._result)
 
     def set_source(self, buffer) -> None:
         self.buffer = buffer
         self.image.clear()
         self._view_key = None
         self.last = None
+        self._result = None
 
     def reset_zoom(self) -> None:
         self._view_key = None
@@ -108,6 +153,8 @@ class SpectrogramView(QWidget):
         self.palette_box.blockSignals(True)
         self.palette_box.setCurrentText(cfg["palette"])
         self.palette_box.blockSignals(False)
+        self._show_sensitivity()
+        self.plot.setBackground(self.settings.get("waveform", "background"))
         scale, units = 1.0, "counts"
         if self.settings.get("waveform", "units") == "physical":
             value = self.sensitivity(nslc.split(".")[-1])
@@ -139,7 +186,9 @@ class SpectrogramView(QWidget):
         spec, image, (low, high), units = result
         cfg = self.settings.section("spectrogram")
         self.last = spec
-        db_min, db_max = cfg["db_min"], max(cfg["db_max"], cfg["db_min"] + 1)
+        self._result = (result, t0, t1)
+        gain = cfg["sensitivity_db"]
+        db_min, db_max = cfg["db_min"] - gain, max(cfg["db_max"], cfg["db_min"] + 1) - gain
         cmap = colormap(cfg["palette"], cfg["custom_palette"])
         self.bar.setColorMap(cmap)
         self.bar.setLevels((db_min, db_max))

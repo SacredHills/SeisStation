@@ -27,11 +27,13 @@ class ChartGeometry:
     width_mm: float = 300.0
     advance_mm: float = 10.0
     chart_mode: str = "helical"
+    direction: int = -1          # -1: the front of the drum moves up, +1: down
 
     @classmethod
     def from_settings(cls, drum: dict) -> "ChartGeometry":
         return cls(drum["rpm"], drum["circumference_mm"], drum["width_mm"],
-                   min(drum["advance_mm"], drum["width_mm"] - 2 * MARGIN_MM), drum["chart_mode"])
+                   min(drum["advance_mm"], drum["width_mm"] - 2 * MARGIN_MM), drum["chart_mode"],
+                   1 if drum["rotation"] == "down" else -1)
 
     @property
     def period(self) -> float:
@@ -69,18 +71,20 @@ class ChartGeometry:
         return sheet, row, u, MARGIN_MM + (row + offset) * self.advance_mm
 
     def angle_degrees(self, t: float) -> float:
-        """Drum rotation that places time ``t`` under the stylus."""
-        return float((t / self.period) % 1.0) * 360.0
+        """Signed drum rotation that places time ``t`` under the stylus."""
+        return self.direction * float((t / self.period) % 1.0) * 360.0
 
 
-def cylinder_mesh(radius: float, width: float, slices: int = 144) -> tuple[np.ndarray, np.ndarray]:
+def cylinder_mesh(radius: float, width: float, slices: int = 144,
+                  direction: int = 1) -> tuple[np.ndarray, np.ndarray]:
     """Open cylinder along X. Interleaved (position, normal, uv) float32 and uint32 indices.
 
-    u runs once around the circumference (angle 0 faces +Z, increasing upward);
+    u runs once around the circumference from angle 0 (facing +Z), upward for
+    direction +1 and downward for -1;
     v runs along the axis from -X to +X.
     """
     u = np.linspace(0.0, 1.0, slices + 1)
-    theta = 2 * np.pi * u
+    theta = direction * 2 * np.pi * u
     normals = np.stack([np.zeros_like(theta), np.sin(theta), np.cos(theta)], axis=1)
     vertices = []
     for x, v in ((-width / 2, 0.0), (width / 2, 1.0)):
@@ -93,5 +97,6 @@ def cylinder_mesh(radius: float, width: float, slices: int = 144) -> tuple[np.nd
     indices = []
     for i in range(slices):
         a, b, c, d = i, i + 1, n + i, n + i + 1
-        indices += [a, c, b, b, c, d]          # counter-clockwise seen from outside
+        # counter-clockwise seen from outside, whichever way u runs
+        indices += [a, c, b, b, c, d] if direction > 0 else [a, b, c, b, d, c]
     return vertices, np.array(indices, dtype=np.uint32)

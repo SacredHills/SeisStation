@@ -1,6 +1,7 @@
 """Real widgets driven off-screen with SIMULATION data."""
 import time
 
+import numpy as np
 import pytest
 
 from app.app_config import SCHEMA
@@ -133,3 +134,39 @@ def test_detail_and_export_dialogs(window):
     assert window.events.local.table.rowCount() == 1
     for dialog in (local, remote, export):
         destroy_widget(dialog)
+
+
+def test_drum_camera_controls(qapp, window):
+    window.sidebar.setCurrentRow(1)
+    pump(qapp, 0.5)
+    drum = window.drum
+    drum.center_needle()
+    assert drum.renderer.follow and drum.follow.isChecked()
+    drum.reset_camera()
+    assert not drum.renderer.follow and drum.renderer.pan.isNull()
+    window.controller.settings.set("drum", rotation="down")
+    assert drum.drum.geometry.direction == 1
+
+
+def test_spectrogram_sensitivity_and_trace_colors(qapp, window):
+    window.connect_station()
+    spectrogram = window.digital.spectrogram
+    assert pump(qapp, 15, lambda: spectrogram._result is not None
+                and np.isfinite(spectrogram._result[0][1]).any())
+    window.digital.timer.stop()
+    before = spectrogram.bar.levels()
+    spectrogram.sensitivity_slider.setValue(20)
+    assert spectrogram.bar.levels() == (before[0] - 20, before[1] - 20)
+    spectrogram.auto_levels()
+    cfg = window.controller.settings.section("spectrogram")
+    assert cfg["sensitivity_db"] == 0 and cfg["db_max"] >= cfg["db_min"] + 10
+    digital = window.digital
+    digital.timer.start()
+    digital.set_trace_color(["EHZ"], "#ff00ff")
+    digital.set_background("#ffffff")
+    assert pump(qapp, 5, lambda: any(p["curve"].opts["pen"].color().name() == "#ff00ff"
+                                     for p in digital.waveform._plots.values()))
+    digital._color_menu()
+    assert any(a.text() == "EHZ trace…" for a in digital.color_menu.actions())
+    digital.reset_colors()
+    assert window.controller.settings.get("waveform", "background") == "#0b0e14"
