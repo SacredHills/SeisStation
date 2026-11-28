@@ -71,6 +71,7 @@ class Drum3DRenderer(QQuickWidget):
         for name, value in (("pitch", pitch), ("yaw", yaw), ("distance", distance),
                             ("panOffset", QVector3D(0, 0, 0))):
             self.root.setProperty(name, value)
+        self._aim_closeup = view == "closeup"     # point at the needle once
         self._aim()
 
     def reset_camera(self) -> None:
@@ -88,11 +89,12 @@ class Drum3DRenderer(QQuickWidget):
         """Point the camera orbit at the needle, the carriage (close-up) or the drum."""
         target = (0.0, -8.0, 0.0)
         if self._needle:
-            needle, carriage, radius = self._needle
+            carriage, radius = self._needle
             if self.follow:
-                target = (needle, 0.0, radius)
+                target = (carriage, 0.0, radius)
             elif self.view == "closeup":
                 target = (carriage, -8.0, 0.0)
+                self._aim_closeup = False
         for name, value in zip(("targetX", "targetY", "targetZ"), target):
             self.root.setProperty(name, value)
 
@@ -115,6 +117,6 @@ class Drum3DRenderer(QQuickWidget):
         self.root.setProperty("carriageX", carriage)
         self.root.setProperty("writing", state.pose.writing)
         # follow the resting position, so the view does not shake with the trace
-        self._needle = (carriage, carriage, geometry.radius_mm)
-        if self.follow or self.view == "closeup":
+        self._needle = (carriage, geometry.radius_mm)
+        if self.follow or self._aim_closeup:
             self._aim()

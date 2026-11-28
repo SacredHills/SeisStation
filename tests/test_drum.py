@@ -252,3 +252,33 @@ def test_2d_projection_keeps_one_pixel_lines_to_the_edges(direction):
     dark = out[:, 0, 0] < 100
     runs = np.count_nonzero(np.diff(dark.astype(int)) == 1) + int(dark[0])
     assert 19 <= runs <= 21                              # half the circumference is visible
+
+
+def test_left_edge_mode_starts_at_the_left_and_restarts_on_layout_change(qapp):
+    buffer = DataBuffer()
+    start = T0 + 137.0
+    buffer.add(segment(start=start, data=noise(90), channel="EHZ"))
+    settings = drum(sheet_start="left edge")
+    controller = DrumController(buffer, settings, CalibrationProfile())
+    controller.set_source(buffer, PlaybackController(start, start + 90))
+    controller.playback.seek(start + 30)
+    state = controller.update()
+    left = MARGIN_MM + 2 * controller.geometry.advance_mm     # first or second revolution
+    assert state.pose.axial_mm - state.pose.deflection_mm <= left
+    # a display-only change keeps the sheet where it was
+    first = controller.geometry.first_revolution
+    controller.configure({**settings, "amplitude_gain": 3.0}, CalibrationProfile())
+    controller.update()
+    assert controller.geometry.first_revolution == first
+    # a new speed starts again at the left edge
+    controller.playback.seek(start + 80)
+    controller.configure({**settings, "rpm": 6.0}, CalibrationProfile())
+    controller.playback = None
+    controller.clock.now = lambda _end: start + 80
+    state = controller.update()
+    assert state.pose.axial_mm - state.pose.deflection_mm <= MARGIN_MM + controller.geometry.advance_mm
+
+
+def test_time_of_day_mode_is_unchanged():
+    assert drum()["sheet_start"] == "time of day"
+    assert geometry().first_revolution == 0

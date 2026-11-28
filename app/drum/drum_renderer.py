@@ -60,6 +60,7 @@ class Fallback2DRenderer(QWidget):
         self._key = None
         self.view = "perspective"
         self.follow = False
+        self._closeup_centre: float | None = None
         self.zoom = 1.0
         self.pan = QPointF(0, 0)
         self._drag: QPointF | None = None
@@ -70,6 +71,7 @@ class Fallback2DRenderer(QWidget):
 
     def reset_camera(self) -> None:
         self.zoom, self.pan = 1.0, QPointF(0, 0)
+        self._closeup_centre = None
         self.update()
 
     def set_follow(self, follow: bool) -> None:
@@ -120,7 +122,14 @@ class Fallback2DRenderer(QWidget):
         radius = geometry.radius_mm
         scale = min((self.width() - 90) / geometry.width_mm, (self.height() - 70) / (2 * radius)) * zoom
         rest = state.pose.axial_mm - state.pose.deflection_mm
-        centre_axial = rest if self.follow or self.view == "closeup" else geometry.width_mm / 2
+        if self.view == "closeup" and self._closeup_centre is None:
+            self._closeup_centre = rest             # point at the needle once
+        if self.follow:
+            centre_axial = rest
+        elif self.view == "closeup":
+            centre_axial = self._closeup_centre
+        else:
+            centre_axial = geometry.width_mm / 2
         cx, cy = self.width() / 2 + self.pan.x(), self.height() / 2 + self.pan.y()
         left = cx - centre_axial * scale
         width = geometry.width_mm * scale

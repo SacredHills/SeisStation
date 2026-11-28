@@ -41,6 +41,7 @@ class DrumMode(QWidget):
         self.playback_bar = PlaybackBar(self.show_live)
         self.status = QLabel()
         self.status.setObjectName("dim")
+        self.status.setWordWrap(True)
         self.notice_label = QLabel()
         self.notice_label.setWordWrap(True)
         self.notice_label.hide()
@@ -76,7 +77,7 @@ class DrumMode(QWidget):
         self.needle.setDecimals(3)
         self.needle.setKeyboardTracking(False)
         self.needle.valueChanged.connect(self._needle)
-        groups = (("Motion", ("rpm", "@time", "advance_mm", "chart_mode", "rotation", "playback_speed")),
+        groups = (("Motion", ("rpm", "@time", "advance_mm", "chart_mode", "rotation", "sheet_start", "playback_speed")),
                   ("Stylus (display)", ("amplitude_gain", "@needle", "zero_adjust_mm", "damping")),
                   ("Paper", ("grid_minor_seconds", "grid_major_seconds", "grid_axial_mm", "trace_px",
                              "trace_color")),
@@ -129,8 +130,8 @@ class DrumMode(QWidget):
         self.holder_layout.addWidget(self.renderer)
         self.renderer.set_view(self.settings.get("drum", "view"))
         self.renderer.set_follow(self.settings.get("drum", "follow_needle"))
-        if not self.renderer.is_3d:
-            self.mouse_hint.setText("Drag: move · Wheel: zoom")
+        self.mouse_hint.setText("Drag: turn · Right-drag or Shift-drag: move · Wheel: zoom"
+                                if self.renderer.is_3d else "Drag: move · Wheel: zoom")
         self.notice_label.setText(self.notice)
         self.notice_label.setVisible(bool(self.notice))
 
@@ -231,6 +232,10 @@ class DrumMode(QWidget):
                     f" · {self.drum.geometry.period:g} s per revolution")
         if state.channel.startswith("XX.SIMUL"):
             text = "SIMULATION · " + text
+        geometry = self.drum.geometry
+        speed = geometry.advance_mm * 60 / geometry.period
+        across = int((state.time - geometry.sheet_start(geometry.sheet_of(state.time))) / geometry.sheet_seconds * 100)
+        text += f" · needle {across}% across the sheet, moving {speed:.3g} mm per minute"
         self.status.setText(text)
 
     def showEvent(self, event):

@@ -30,8 +30,16 @@ class DrumController:
         self.configure(drum, profile)
 
     def configure(self, drum: dict, profile: CalibrationProfile) -> None:
+        previous = getattr(self, "geometry", None)
         self.drum, self.profile = dict(drum), profile
         self.geometry = ChartGeometry.from_settings(self.drum)
+        layout = lambda g: (g.rpm, g.circumference_mm, g.width_mm, g.advance_mm, g.chart_mode)
+        if previous is None or self.drum["sheet_start"] != "left edge":
+            self._anchor = None              # (re)choose where the sheet begins
+        elif layout(previous) != layout(self.geometry):
+            self._anchor = "now"             # a new layout starts again at the left
+        elif isinstance(self._anchor, float):
+            self.geometry = self.geometry.anchored_at(self._anchor)
         self.surface = PaperSurface(self.geometry, self.drum)
         self._painted = 0
         self._signature = None
@@ -39,6 +47,32 @@ class DrumController:
     def set_source(self, buffer, playback=None) -> None:
         self.buffer, self.playback = buffer, playback
         self.clock.reset()
+        self.restart_sheet(None)
+
+    def restart_sheet(self, anchor="now") -> None:
+        """Forget where the sheet began; "now" starts it at the current time."""
+        self._anchor = anchor
+        self.geometry = ChartGeometry.from_settings(self.drum)
+        self.surface.geometry = self.geometry
+        self.surface.sheet = None
+
+    def _place_sheet(self, t: float, bounds) -> None:
+        """In "left edge" mode, pick the time that sits at the left end of the paper."""
+        if self.drum["sheet_start"] != "left edge":
+            return
+        if isinstance(self._anchor, float) and t >= self._anchor - self.geometry.period:
+            return
+        if bounds is None:
+            return                           # wait for data before fixing the start
+        if self.playback:
+            start = self.playback.start
+        elif self._anchor == "now" or t - bounds[0] >= self.geometry.sheet_seconds:
+            start = t
+        else:
+            start = bounds[0]                # show everything already received
+        self.geometry = self.geometry.anchored_at(start)
+        self._anchor = self.geometry.first_revolution * self.geometry.period
+        self.surface.geometry = self.geometry
         self.surface.sheet = None
 
     @property
@@ -56,6 +90,7 @@ class DrumController:
             t = self.playback.position
         else:
             t = self.clock.now(bounds[1] if bounds else None)
+        self._place_sheet(t, bounds)
         geometry, surface = self.geometry, self.surface
         sheet = geometry.sheet_of(t)
         simulated = nslc.startswith("XX.SIMUL")

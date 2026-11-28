@@ -185,6 +185,9 @@ SCHEMA: dict[str, tuple[str, tuple[Field, ...]]] = {
         _f("advance_mm", "Paper advance per revolution (mm)", 10.0, lo=0.5, hi=200),
         _f("chart_mode", "Chart mode", "helical", choices=("helical", "stepped")),
         _f("rotation", "Rotation (front of drum moves)", "up", choices=("up", "down")),
+        _f("sheet_start", "Where the needle starts", "time of day", choices=("time of day", "left edge"),
+           help="Time of day: each place on the paper is a fixed UTC time. Left edge: a new sheet begins "
+                "when data first arrive and whenever the speed or paper size changes."),
         _f("amplitude_gain", "Amplitude gain (display only)", 1.0, lo=0.001, hi=1000),
         _f("zero_adjust_mm", "Needle zero adjustment (mm)", 0.0, lo=-50, hi=50),
         _f("max_deflection_mm", "Maximum stylus deflection (mm)", 15.0, lo=0.5, hi=200),

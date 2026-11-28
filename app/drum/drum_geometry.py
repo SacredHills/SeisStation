@@ -13,7 +13,7 @@ same recording with the same settings always lands on the same place:
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -28,6 +28,7 @@ class ChartGeometry:
     advance_mm: float = 10.0
     chart_mode: str = "helical"
     direction: int = -1          # -1: the front of the drum moves up, +1: down
+    first_revolution: int = 0    # revolution (counted from 1970) that starts a sheet at the left edge
 
     @classmethod
     def from_settings(cls, drum: dict) -> "ChartGeometry":
@@ -55,18 +56,22 @@ class ChartGeometry:
     def sheet_seconds(self) -> float:
         return self.rows * self.period
 
+    def anchored_at(self, t: float) -> "ChartGeometry":
+        """The same chart with a sheet beginning in the revolution that holds ``t``."""
+        return replace(self, first_revolution=int(math.floor(t / self.period)))
+
     def sheet_of(self, t: float) -> int:
-        return int(math.floor(t / self.period)) // self.rows
+        return (int(math.floor(t / self.period)) - self.first_revolution) // self.rows
 
     def sheet_start(self, sheet: int) -> float:
-        return sheet * self.rows * self.period
+        return (self.first_revolution + sheet * self.rows) * self.period
 
     def locate(self, t):
         """Vectorised: returns (sheet, row, u, axial_mm)."""
         turns = np.asarray(t, dtype=float) / self.period
         revolution = np.floor(turns + 1e-9)
         u = np.clip(turns - revolution, 0.0, 1.0)
-        sheet, row = np.divmod(revolution.astype(np.int64), self.rows)
+        sheet, row = np.divmod(revolution.astype(np.int64) - self.first_revolution, self.rows)
         offset = u if self.chart_mode == "helical" else 0.5
         return sheet, row, u, MARGIN_MM + (row + offset) * self.advance_mm
 
