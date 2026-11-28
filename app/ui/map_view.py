@@ -429,13 +429,21 @@ class MapView(QWidget):
         zoom_field = next(f for f in SCHEMA["map"][1] if f.key == "auto_zoom")
         self.zoom_editor = SettingEditor(self.settings, "map", zoom_field)
         layout.addWidget(self.tabs)
-        layout.addLayout(row(QLabel("Min M"), self.magnitude, QLabel("Max depth km"), self.max_depth))
-        layout.addLayout(row(self.period, self.region))
-        layout.addLayout(row(QLabel("Auto zoom"), self.zoom_editor,
-                             button("Re-centre", self.recentre, tip="Resume automatic zoom now")))
         self.live = self._network_toggle("Live stations", "enabled")
         self.waves = self._network_toggle("Wave circles", "show_waves")
-        layout.addLayout(row(self.live, self.waves, button("Station settings…", self.open_settings)))
+        self.filters_toggle = button("", lambda on: self.settings.set("map", show_filters=on), checkable=True,
+                                     tip="Show or hide the filter, zoom and station controls")
+        layout.addLayout(row(self.filters_toggle, self.live, self.waves))
+        self.filters = QWidget()                     # hidden by default to leave room for the map
+        controls = QVBoxLayout(self.filters)
+        controls.setContentsMargins(0, 0, 0, 0)
+        controls.addLayout(row(QLabel("Min M"), self.magnitude, QLabel("Max depth km"), self.max_depth))
+        controls.addLayout(row(self.period, self.region))
+        controls.addLayout(row(QLabel("Auto zoom"), self.zoom_editor,
+                               button("Re-centre", self.recentre, tip="Resume automatic zoom now")))
+        controls.addLayout(row(button("Station settings…", self.open_settings)))
+        layout.addWidget(self.filters)
+        self._show_filters()
         self.network_status = QLabel()
         self.network_status.setWordWrap(True)
         layout.addWidget(self.network_status)
@@ -481,6 +489,12 @@ class MapView(QWidget):
         box.setChecked(self.settings.get("network", key))
         box.toggled.connect(lambda on: self.settings.set("network", **{key: on}))
         return box
+
+    def _show_filters(self) -> None:
+        on = self.settings.get("map", "show_filters")
+        self.filters_toggle.setChecked(on)
+        self.filters_toggle.setText("Map settings ▾" if on else "Map settings ▸")
+        self.filters.setVisible(on)
 
     def open_settings(self) -> None:
         if self.open_settings_page:
@@ -652,6 +666,7 @@ class MapView(QWidget):
         return events
 
     def refresh(self, force: bool = False) -> None:
+        self._show_filters()
         if self.map is None:
             return
         station = self.controller.station()

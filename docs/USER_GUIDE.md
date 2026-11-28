@@ -32,6 +32,8 @@ recording.
   in (offline, from Natural Earth). The **Recent earthquakes** list under the map shows the newest first:
   click to show one on the map, double-click for details. Online tiles are optional (Settings → Map); respect the provider's policy.
 
+**Map settings** above the map shows or hides the filter, zoom and station controls.
+
 ## Live stations and wave circles
 
 Set your station's latitude and longitude, then tick **Live stations** above the map. The app streams the

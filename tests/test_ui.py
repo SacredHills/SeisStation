@@ -162,6 +162,17 @@ def test_drum_panel_on_digital_screen(qapp, window):
     assert panel.isHidden() and not panel.timer.isActive() and not settings.get("drum", "digital_panel")
 
 
+def test_map_settings_fold_away(qapp, window):
+    window.sidebar.setCurrentRow(0)
+    panel, settings = window.digital.map, window.controller.settings
+    assert panel.filters.isHidden() and panel.live.isVisible()
+    panel.filters_toggle.click()
+    assert pump(qapp, 3, lambda: panel.filters.isVisible()) and settings.get("map", "show_filters")
+    assert panel.magnitude.isVisible()
+    panel.filters_toggle.click()
+    assert pump(qapp, 3, lambda: panel.filters.isHidden()) and not settings.get("map", "show_filters")
+
+
 def test_drum_camera_controls(qapp, window):
     window.sidebar.setCurrentRow(1)
     pump(qapp, 0.5)
