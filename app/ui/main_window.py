@@ -77,6 +77,7 @@ class MainWindow(QMainWindow):
         self.sidebar = Sidebar()
         self.digital = DigitalMode(controller)
         self.drum = DrumMode(controller, lambda: self.open_settings("drum"))
+        self.digital.attach_drum(self.drum)
         self.events = EventHistory(controller, self.actions_, self.acknowledge)
         self.recordings = RecordingsPage(controller, self.actions_, self.toggle_recording)
         self.audio = AudioPage(controller)
@@ -243,6 +244,9 @@ class MainWindow(QMainWindow):
         if topic == "settings":
             section, keys = payload
             self.drum.settings_changed(section, keys)
+            if section == "drum":
+                self.digital.show_drum_panel()
+                self.digital.drum_panel.settings_changed(keys)
             self.audio.settings_changed(section, keys)
             self.settings_view.settings_changed(section, keys)
             if section == "appearance":
@@ -311,6 +315,7 @@ class MainWindow(QMainWindow):
         self.digital.timer.stop()
         self.digital.map_timer.stop()
         self.drum.timer.stop()
+        self.digital.drum_panel.timer.stop()
         self.audio.player.stop()
         self.sounds.stop()
         self.digital.map.dispose()

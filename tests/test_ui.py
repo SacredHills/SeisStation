@@ -82,6 +82,10 @@ def test_replay_opens_in_each_view_and_returns_to_live(qapp, window):
         window.sidebar.setCurrentRow(2)
     assert window.digital.waveform.buffer is not controller.buffer
     assert pump(qapp, 10, lambda: window.audio.samples is not None)
+    panel = window.digital.drum_panel
+    replay = panel.source()                       # the digital screen is replaying, so its drum does too
+    assert replay is not window.drum.drum and replay.buffer is window.digital.waveform.buffer
+    assert replay.playback is window.digital.playback_bar.playback and panel.source() is replay
     window.digital.show_live()
     window.drum.show_live()
     assert window.digital.waveform.buffer is controller.buffer and window.drum.drum.playback is None
@@ -134,6 +138,28 @@ def test_detail_and_export_dialogs(window):
     assert window.events.local.table.rowCount() == 1
     for dialog in (local, remote, export):
         destroy_widget(dialog)
+
+
+def test_drum_panel_on_digital_screen(qapp, window):
+    window.connect_station()
+    window.sidebar.setCurrentRow(0)
+    digital, settings = window.digital, window.controller.settings
+    panel = digital.drum_panel
+    assert panel.isHidden() and digital.vertical.widget(0) is panel       # above the waveform
+    digital.drum_toggle.click()
+    assert pump(qapp, 15, lambda: panel.state is not None and panel.state.channel)
+    assert panel.isVisible() and digital.vertical.sizes()[0] > 100
+    assert panel.source() is window.drum.drum and "SIMULATION" in panel.status.text()
+    main_view = settings.get("drum", "view")
+    panel.view.setCurrentIndex(panel.view.findData("closeup"))
+    panel.view.activated.emit(panel.view.currentIndex())
+    assert panel.renderer.view == "closeup" and settings.get("drum", "view") == main_view
+    panel.follow.setChecked(True)
+    assert panel.renderer.follow and not window.drum.follow.isChecked()
+    settings.set("drum", rpm=2.0)
+    assert pump(qapp, 5, lambda: panel.source().geometry.period == 30)
+    digital.drum_toggle.click()
+    assert panel.isHidden() and not panel.timer.isActive() and not settings.get("drum", "digital_panel")
 
 
 def test_drum_camera_controls(qapp, window):

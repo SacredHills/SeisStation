@@ -49,6 +49,9 @@ an earthquake early warning system.** Settings → Live Stations sets the radius
 
 ## Mechanical Drum
 
+The **Drum** button on the digital screen shows the drum above the waveform. It uses the same paper and
+settings, follows what that screen shows (live or replay), freezes with **Pause**, and has its own camera view.
+
 One revolution takes 60/RPM seconds and the stylus advances along the paper by the set amount. A full sheet
 is replaced by a new one. Position depends on UTC time, so the drum cannot drift from the data. To have the
 needle begin at the left instead, set **Where the needle starts** to *left edge*; a new sheet then starts when

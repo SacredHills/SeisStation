@@ -12,7 +12,8 @@ from app.drum.drum_renderer import create_renderer
 from app.ui.widgets import PlaybackBar, SettingEditor, button, row
 from app.utilities.time_utils import iso
 
-LIVE_ONLY = {"view", "renderer", "playback_speed", "follow_needle"}     # changes that keep the paper
+LIVE_ONLY = {"view", "renderer", "playback_speed", "follow_needle", "digital_panel", "panel_view",
+             "panel_follow"}     # changes that keep the paper
 
 
 class DrumMode(QWidget):

@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QDoubleSpinBo
 
 from app.app_config import SCHEMA
 
+from app.ui.drum_panel import DrumPanel
 from app.ui.map_view import MapView
 from app.ui.spectrogram_view import SpectrogramView
 from app.ui.waveform_view import DEFAULT_COLOR, WaveformView, channel_colors, with_channel_color
@@ -69,6 +70,9 @@ class DigitalMode(QWidget):
         self.colors.setMenu(self.color_menu)
         self.map_toggle = button("Map", self._toggle_map, checkable=True)
         self.map_toggle.setChecked(True)
+        self.drum_panel = None
+        self.drum_toggle = button("Drum", lambda on: self.settings.set("drum", digital_panel=on), checkable=True,
+                                  tip="Show the mechanical drum above the waveform")
 
         self.playback_bar = PlaybackBar(self.show_live)
         layout = QVBoxLayout(self)
@@ -76,7 +80,7 @@ class DigitalMode(QWidget):
         layout.addLayout(row(QLabel("Window"), self.window_box, self.custom, self.pause, self.back, self.forward,
                              12, self.autoscale, button("Amp +", lambda: self._amplitude(0.5), tip="Zoom in"),
                              button("Amp −", lambda: self._amplitude(2.0), tip="Zoom out"), self.units,
-                             self.filter, self.channels, self.colors, self.map_toggle))
+                             self.filter, self.channels, self.colors, self.drum_toggle, self.map_toggle))
         layout.addWidget(self.playback_bar)
         left = QSplitter(Qt.Orientation.Vertical)
         left.addWidget(self.waveform)
@@ -95,6 +99,31 @@ class DigitalMode(QWidget):
         self._last_spectrum = None
         self.sync()
         self.refresh_events()
+
+    # ---- drum panel ------------------------------------------------------------
+    def attach_drum(self, mode) -> None:
+        """``mode`` is the Mechanical Drum page whose paper and settings the panel shares."""
+        self.drum_panel = DrumPanel(mode, self)
+        self.vertical.insertWidget(0, self.drum_panel)
+        self.drum_panel.hide()
+        self.show_drum_panel()
+
+    def show_drum_panel(self) -> None:
+        on = self.settings.get("drum", "digital_panel")
+        self.drum_toggle.setChecked(on)
+        if on == self.drum_panel.isHidden():
+            self.drum_panel.setVisible(on)
+            self._split()
+
+    def _split(self, focus: str = "waveform") -> None:
+        wave, spec = (260, 560) if focus == "spectrogram" else (520, 300)
+        drum = 0
+        if self.drum_panel and not self.drum_panel.isHidden():
+            drum, wave, spec = 400, wave * 0.65, spec * 0.7
+        sizes = [int(wave), int(spec)]
+        if self.drum_panel:
+            sizes.insert(0, drum)
+        self.vertical.setSizes(sizes)
 
     # ---- state -----------------------------------------------------------------
     def sync(self) -> None:
@@ -262,7 +291,7 @@ class DigitalMode(QWidget):
         self.spectrogram.set_source(buffer)
         playback.seek(playback.end)
         self.playback_bar.set_playback(playback)
-        self.vertical.setSizes([260, 560] if focus == "spectrogram" else [520, 300])
+        self._split(focus)
         self.refresh_events()
         self.sync()
         self.waveform.refresh()

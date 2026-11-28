@@ -1,6 +1,8 @@
 """Qt Quick 3D implementation of the drum renderer."""
 from __future__ import annotations
 
+import math
+
 from PySide6.QtCore import QByteArray, QSize, QUrl
 from PySide6.QtGui import QImage, QVector3D
 from PySide6.QtQuick import QQuickWindow, QSGRendererInterface
@@ -62,6 +64,7 @@ class Drum3DRenderer(QQuickWidget):
         self._shape = None
         self._needle = None
         self.follow = False
+        self.fill = False
         self.view = "perspective"
         self.set_view(self.view)
 
@@ -71,8 +74,28 @@ class Drum3DRenderer(QQuickWidget):
         for name, value in (("pitch", pitch), ("yaw", yaw), ("distance", distance),
                             ("panOffset", QVector3D(0, 0, 0))):
             self.root.setProperty(name, value)
+        self._fit()
         self._aim_closeup = view == "closeup"     # point at the needle once
         self._aim()
+
+    def set_fill(self, fill: bool) -> None:
+        """Move the camera in so the drum fills a small, wide panel."""
+        self.fill = fill
+        self.set_view(self.view)
+
+    def _fit(self) -> None:
+        if not self.fill or self.height() < 1:
+            return
+        radius, width = self._shape[:2] if self._shape else (95.5, 300.0)
+        # visible height needed at the front of the paper (camera field of view is 40 degrees, vertical)
+        needed = max(2 * radius * 1.2, (width + 100) * self.height() / max(self.width(), 1))
+        distance = needed / (2 * math.tan(math.radians(20))) + radius
+        self.root.setProperty("distance", distance * VIEWS[self.view][2] / VIEWS["front"][2])
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self.fill:
+            self._fit()
 
     def reset_camera(self) -> None:
         self.set_view(self.view)
@@ -106,6 +129,7 @@ class Drum3DRenderer(QQuickWidget):
             self.geometry_item.rebuild(*shape)
             self.root.setProperty("drumRadius", shape[0])
             self.root.setProperty("drumWidth", shape[1])
+            self._fit()
         key = (id(controller.surface), state.texture_revision)
         if key != self._key:
             self._key = key

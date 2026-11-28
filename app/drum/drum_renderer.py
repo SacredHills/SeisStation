@@ -60,6 +60,7 @@ class Fallback2DRenderer(QWidget):
         self._key = None
         self.view = "perspective"
         self.follow = False
+        self.fill = False
         self._closeup_centre: float | None = None
         self.zoom = 1.0
         self.pan = QPointF(0, 0)
@@ -76,6 +77,11 @@ class Fallback2DRenderer(QWidget):
 
     def set_follow(self, follow: bool) -> None:
         self.follow = follow
+        self.update()
+
+    def set_fill(self, fill: bool) -> None:
+        """Use smaller margins, for a small panel."""
+        self.fill = fill
         self.update()
 
     def center_needle(self) -> None:
@@ -120,7 +126,8 @@ class Fallback2DRenderer(QWidget):
         geometry = controller.geometry
         zoom = (2.6 if self.view == "closeup" else 1.0) * self.zoom
         radius = geometry.radius_mm
-        scale = min((self.width() - 90) / geometry.width_mm, (self.height() - 70) / (2 * radius)) * zoom
+        margin = 48 if self.fill else 70
+        scale = min((self.width() - 90) / geometry.width_mm, (self.height() - margin) / (2 * radius)) * zoom
         rest = state.pose.axial_mm - state.pose.deflection_mm
         if self.view == "closeup" and self._closeup_centre is None:
             self._closeup_centre = rest             # point at the needle once
@@ -130,7 +137,7 @@ class Fallback2DRenderer(QWidget):
             centre_axial = self._closeup_centre
         else:
             centre_axial = geometry.width_mm / 2
-        cx, cy = self.width() / 2 + self.pan.x(), self.height() / 2 + self.pan.y()
+        cx, cy = self.width() / 2 + self.pan.x(), self.height() / 2 + self.pan.y() - (8 if self.fill else 0)
         left = cx - centre_axial * scale
         width = geometry.width_mm * scale
         radius_px = radius * scale

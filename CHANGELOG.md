@@ -17,3 +17,4 @@ sonification, USGS catalogue, maps and tentative matching, settings, Windows and
 * Stations are drawn as triangles on the map.
 * The station popup has its own spectrogram sensitivity, levels and palette.
 * Faster builds with quicker (somewhat larger) installer compression.
+* A Drum button shows the drum above the waveform on the digital screen.
