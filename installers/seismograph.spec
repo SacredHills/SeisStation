@@ -18,7 +18,7 @@ datas += copy_metadata("obspy")
 
 hidden = collect_submodules("app")
 for package in ("obspy.io.mseed", "obspy.io.sac", "obspy.taup", "obspy.core", "obspy.signal",
-                "obspy.geodetics"):
+                "obspy.geodetics", "obspy.clients.seedlink"):
     hidden += collect_submodules(package, filter=lambda name: ".tests" not in name)
 hidden += ["PySide6.QtQuick3D", "PySide6.QtQuickWidgets", "PySide6.QtMultimedia",
            "PySide6.QtWebEngineWidgets", "PySide6.QtWebEngineCore"]

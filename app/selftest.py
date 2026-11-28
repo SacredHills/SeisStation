@@ -28,7 +28,7 @@ def run_selftest(report=print) -> int:
 
     with tempfile.TemporaryDirectory(prefix="seismograph-selftest-", ignore_cleanup_errors=True) as folder:
         os.environ["SEISMOGRAPH_HOME"] = folder
-        for module in ("numpy", "scipy.signal", "obspy.io.sac", "obspy.io.mseed", "obspy.taup", "pyqtgraph",
+        for module in ("numpy", "scipy.signal", "obspy.io.sac", "obspy.io.mseed", "obspy.taup", "obspy.clients.seedlink.basic_client", "pyqtgraph",
                        "PySide6.QtWidgets", "PySide6.QtMultimedia", "PySide6.QtQuickWidgets",
                        "PySide6.QtQuick3D", "PySide6.QtWebEngineWidgets"):
             check(f"import {module}", lambda m=module: importlib.import_module(m) and None)

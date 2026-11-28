@@ -128,5 +128,4 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install -r requirements.txt
-      - run: timeout 600 python -u tools/seedlink_probe.py
       - run: python tools/live_network_check.py

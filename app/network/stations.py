@@ -37,8 +37,12 @@ class RemoteStation:
         return f"{self.network}.{self.code}.{self.location}.{self.channel}"
 
 
-def parse_station_text(text: str, latitude: float, longitude: float) -> list[RemoteStation]:
-    """One vertical channel per station from the pipe separated "text" format."""
+def parse_station_text(text: str, latitude: float, longitude: float,
+                       available: set | None = None) -> list[RemoteStation]:
+    """One vertical channel per station from the pipe separated "text" format.
+
+    ``available`` limits the choice to these NET.STA.LOC.CHA stream names.
+    """
     columns: dict[str, int] = {}
     best: dict[str, tuple] = {}
     for line in text.splitlines():
@@ -62,6 +66,8 @@ def parse_station_text(text: str, latitude: float, longitude: float) -> list[Rem
             station = RemoteStation(get("network"), get("station"), location, channel, lat, lon, rate,
                                     haversine_km(latitude, longitude, lat, lon))
         except (KeyError, IndexError, ValueError):
+            continue
+        if available is not None and station.nslc not in available:
             continue
         rank = (CHANNELS.index(channel), {"00": 0, "": 1}.get(location, 2), location)
         if station.key not in best or rank < best[station.key][0]:
@@ -88,8 +94,15 @@ def choose(stations: list[RemoteStation], count: int, radius_km: float) -> list[
     return sorted(picked, key=lambda s: s.distance_km)
 
 
+def live_streams(host: str, port: int, timeout: float = 60.0) -> set:
+    """Names of every stream the SeedLink server carries (the station service lists many more)."""
+    from obspy.clients.seedlink.basic_client import Client
+    listing = Client(host, port=int(port), timeout=timeout).get_info(level="channel", cache=False)
+    return {".".join(item) for item in listing}
+
+
 def fetch_stations(url: str, latitude: float, longitude: float, radius_km: float, now: float,
-                   timeout: float = 30.0) -> list[RemoteStation]:
+                   available: set | None = None, timeout: float = 30.0) -> list[RemoteStation]:
     params = {"latitude": f"{latitude:.4f}", "longitude": f"{longitude:.4f}",
               "maxradius": f"{radius_km / KM_PER_DEGREE:.3f}", "level": "channel", "format": "text",
               "channel": ",".join(CHANNELS), "endafter": iso(now)[:19], "includerestricted": "false",
@@ -102,4 +115,4 @@ def fetch_stations(url: str, latitude: float, longitude: float, radius_km: float
         return []
     if response.status_code != 200:
         raise StationError(f"station service answered HTTP {response.status_code}")
-    return parse_station_text(response.text, latitude, longitude)
+    return parse_station_text(response.text, latitude, longitude, available)

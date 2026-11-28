@@ -38,6 +38,8 @@ def test_station_text_keeps_one_best_vertical_channel():
     found = parse_station_text(text, 36.0, -119.0)
     assert [(s.code, s.channel, s.location) for s in found] == [("AAA", "HHZ", ""), ("BBB", "BHZ", "00")]
     assert found[0].distance_km == pytest.approx(0)
+    only = parse_station_text(text, 36.0, -119.0, {"CI.AAA..EHZ"})
+    assert [(s.code, s.channel) for s in only] == [("AAA", "EHZ")]     # what the server really carries
     with pytest.raises(StationError):
         parse_station_text("<html>error</html>", 0, 0)
 
@@ -125,7 +127,8 @@ def test_monitor_estimates_once_from_streamed_waveforms():
     announced = []
     config = {**defaults()["network"], "max_stations": 16}
     monitor = NetworkMonitor(lambda: config, lambda: HOME, lambda e, new: announced.append(new),
-                             clock=lambda: now[0], fetch=lambda *a: stations, source_factory=_Source)
+                             clock=lambda: now[0], fetch=lambda *a: stations, source_factory=_Source,
+                             lookup=lambda *a: None)
     monitor.start()
     assert wait_for(lambda: monitor.source is not None, 20)
     origin = 2040.0

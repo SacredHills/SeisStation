@@ -11,7 +11,7 @@ from app.models.waveform import Segment
 from app.network import associator
 from app.network.picker import Picker
 from app.network.seedlink import NetworkSource
-from app.network.stations import choose, fetch_stations
+from app.network.stations import choose, fetch_stations, live_streams
 from app.utilities.unit_conversion import haversine_km
 
 log = logging.getLogger(__name__)
@@ -26,11 +26,12 @@ def station_key(seg: Segment) -> str:
 
 class NetworkMonitor:
     def __init__(self, config, home_station, on_estimate=None, clock=time.time,
-                 fetch=fetch_stations, source_factory=NetworkSource):
+                 fetch=fetch_stations, source_factory=NetworkSource, lookup=live_streams):
         """``config()`` returns the "network" settings; ``home_station()`` the user's station."""
         self.config, self.home_station = config, home_station
         self.on_estimate = on_estimate or (lambda estimate, new: None)
         self.clock, self.fetch, self.source_factory = clock, fetch, source_factory
+        self.lookup = lookup
         self.buffer = DataBuffer(600.0, 64 * 1024 * 1024)
         self.stations: list = []
         self.estimates: list = []
@@ -86,8 +87,13 @@ class NetworkMonitor:
         while not stop.is_set():
             cfg = self.config()
             try:
+                try:
+                    available = self.lookup(cfg["server"], cfg["port"]) or None
+                except Exception as exc:     # still usable: stations without data show as silent
+                    log.warning("The server's stream list is unavailable: %s", exc)
+                    available = None
                 found = self.fetch(cfg["station_url"], self._home.latitude, self._home.longitude,
-                                   cfg["radius_km"], self.clock())
+                                   cfg["radius_km"], self.clock(), available)
                 stations = choose(found, cfg["max_stations"], cfg["radius_km"])
                 if stations:
                     break
