@@ -64,6 +64,9 @@ def run(argv: list[str] | None = None) -> int:
     home = data_dir()
     log_file = setup_logging(home / "logs", "INFO")
     log.info("%s %s starting; data folder %s", APP_NAME, __version__, home)
+    from app.utilities.diagnostics import Housekeeping, enable_crash_log, log_qt_messages
+    enable_crash_log(home / "logs")
+    log_qt_messages()
     application = create_application([sys.argv[0], *qt_args])
     from PySide6.QtCore import QLockFile
     from PySide6.QtWidgets import QMessageBox
@@ -88,6 +91,7 @@ def run(argv: list[str] | None = None) -> int:
         controller.settings.set("connection", mode="simulation")
     window = MainWindow(controller)
     window.show()
+    housekeeping = Housekeeping(application)
     if controller.db.recovered_from:
         QMessageBox.warning(window, APP_NAME, "The database was damaged and has been restored from a backup:\n"
                                               f"{controller.db.recovered_from}")
@@ -98,6 +102,7 @@ def run(argv: list[str] | None = None) -> int:
     try:
         return application.exec()
     finally:
+        housekeeping.stop()
         controller.shutdown()
         destroy_widget(window)
         lock.unlock()

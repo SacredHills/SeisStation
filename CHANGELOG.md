@@ -31,3 +31,5 @@ sonification, USGS catalogue, maps and tentative matching, settings, Windows and
 * Fault lines checkbox on the map (GEM Global Active Faults, CC BY-SA 4.0).
 * Fixed estimated wave circles looking solid on the basic map.
 * Alerts clear from the screen after 30 seconds; the possible earthquake text lasts two minutes.
+* Crashes now leave a report in logs/crash.log; memory use is logged every minute; Python memory cleanup
+  runs on the interface thread only (a precaution against one known kind of Qt crash).

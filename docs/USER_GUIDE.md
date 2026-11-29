@@ -143,5 +143,7 @@ its defaults.
 | 2D drum instead of 3D | no 3D graphics support; the message above the drum says why |
 | No sound | output device; alert volume; quiet hours |
 
-Logs are in the `logs` folder of the data directory; set *Log level* to DEBUG for more detail. If the
+If the application closes by itself, send `crash.log` and `seisstation.log` from the logs folder
+(on Windows `%LOCALAPPDATA%\SeisStation\logs`, or `%LOCALAPPDATA%\SEISMOGRAPH\logs` if you used the app
+under its earlier name). Logs are in the `logs` folder of the data directory; set *Log level* to DEBUG for more detail. If the
 database is damaged, the newest good backup is restored automatically at start-up.

@@ -26,7 +26,7 @@ def setup_logging(log_dir: Path, level: str = "INFO") -> Path:
         handlers.append(logging.StreamHandler())
     for handler in handlers:
         handler.setFormatter(fmt)
-        handler._seismograph = True  # type: ignore[attr-defined]
+        handler._seisstation = True  # type: ignore[attr-defined]
         root.addHandler(handler)
     root.setLevel(level.upper())
 
