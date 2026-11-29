@@ -1,11 +1,18 @@
 # Development status
 
-Version 0.1.0 · last updated 2026-11-28
+Version 0.1.0 · last updated 2026-11-29
 
 ## Current phase
 
 All specified subsystems have a first implementation. Current phase: finalisation — platform builds,
 hardware and live-service verification. **The acceptance criteria are not all met yet.**
+
+## Seen on the owner's Windows PC (29 Nov 2026)
+
+Screenshots show the installed app receiving a Raspberry Shake over UDP DATACAST, local detections recorded and
+compared with live USGS results, the 3D drum, the interactive map, live stations (including one on the main
+display) and audio playback of a recorded detection. This updates rows 1, 4, 10 and 14 of the table below.
+SeedLink from a Shake, audible output and exported-data comparison are still unverified.
 
 ## Completed features
 
@@ -58,11 +65,13 @@ trigger and false estimate rates with real noise, are **not yet measured**.
 ## Platform compatibility
 
 Linux x86-64 tested as above; the workflow passes on `ubuntu-22.04` and `windows-2022` (commit `165bddf`).
-Windows 10/11 desktops, Debian and desktop environments not tried by hand. macOS is not targeted.
+macOS disk images (Apple and Intel) are built, installed and launched by the workflow, but not tried by a
+person. Debian and Linux desktop environments not tried by hand.
 
 ## Known issues and limitations
 
-* No test uses recorded data from a real instrument.
+* No automated test uses recorded data from a real instrument.
+* "Possible match" is listed even when the catalogue magnitude is implausibly small for the distance.
 * Physical units are a nominal flat-band conversion; no instrument-response removal; no magnitudes.
 * UDP loss cannot be repaired; SeedLink resumes only what the server still holds.
 * The live drum starts empty after a restart (replay recordings to see older data).
