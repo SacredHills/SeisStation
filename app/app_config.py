@@ -182,6 +182,8 @@ SCHEMA: dict[str, tuple[str, tuple[Field, ...]]] = {
         _f("usgs_min_magnitude", "USGS minimum magnitude", 4.5, lo=-1, hi=10),
         _f("usgs_radius_km", "USGS radius from station (km, 0 = worldwide)", 0.0, lo=0, hi=20040),
         _f("usgs_cooldown", "USGS cooldown (s)", 60.0, lo=0, hi=86400),
+        _f("display_seconds", "Clear an alert from the screen after (s, 0 = until acknowledged)", 30.0,
+           lo=0, hi=86400, help="The alert stays in the history. A repeating alarm stays until it stops."),
         _f("desktop", "Desktop notifications", True),
         _f("sound", "Audible alerts", True),
         _f("sound_file", "Custom alert sound (WAV)", "", kind="file"),

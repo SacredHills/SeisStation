@@ -56,7 +56,8 @@ sensitivity, Auto levels and palette, separate from your own spectrogram. Other 
 When enough stations (5 by default) trigger in a pattern consistent with one source, the map marks a
 **possible earthquake** and draws predicted P (blue) and S (orange) wave fronts as expanding circles.
 Recent USGS reports (last 10 minutes) get solid circles if they are magnitude 2.5 or larger, or within the
-live station radius of your station; estimates are dashed.
+live station radius of your station; estimates are dashed. The *possible earthquake* text above the map goes away after two
+minutes; estimated circles can continue for up to ten.
 
 Estimates are automatic and unconfirmed, have no magnitude, assume a 10 km depth, can miss events and can be
 wrong (for example blasts, or distant earthquakes placed nearby). Data arrive with some delay. **This is not
@@ -112,7 +113,9 @@ at that distance; "Possible match" is weaker. Neither is a confirmation.
 The STA/LTA detector needs one LTA window of data after start-up or a gap before it can trigger. Raise the
 trigger threshold if traffic or footsteps trigger it. Alerts have separate local and USGS settings,
 cooldowns, quiet hours (silence sound and pop-ups) and optional repetition. **Acknowledge** silences an
-alert and never stops recording. To keep running with the window closed, enable
+alert and never stops recording. An alert also leaves the screen by itself after 30 seconds and stays
+in the history; change this in *Settings → Alerts* (0 keeps it until acknowledged). A repeating alarm stays
+until it stops. To keep running with the window closed, enable
 *Settings → General → Keep running in tray* (needs a system tray; some Linux desktops have none).
 Alerts are not delivered while the computer sleeps or the application is not running.
 

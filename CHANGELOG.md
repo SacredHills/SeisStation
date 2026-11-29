@@ -30,3 +30,4 @@ sonification, USGS catalogue, maps and tentative matching, settings, Windows and
 * A selected earthquake can be unselected.
 * Fault lines checkbox on the map (GEM Global Active Faults, CC BY-SA 4.0).
 * Fixed estimated wave circles looking solid on the basic map.
+* Alerts clear from the screen after 30 seconds; the possible earthquake text lasts two minutes.

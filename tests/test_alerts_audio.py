@@ -43,6 +43,36 @@ def test_threshold_cooldown_repeat_and_acknowledge(repos, settings):
     assert repos.alerts.history()[0]["acknowledged"]
 
 
+def test_alert_clears_from_the_screen_but_stays_in_history(repos, settings):
+    now = [T0]
+    m, log = manager(repos, settings, now)
+    assert m.local_event(event())
+    now[0] += 29
+    m.tick()
+    assert m.active
+    now[0] += 2
+    m.tick()
+    assert m.active is None and "silence" not in log
+    assert len(repos.alerts.history()) == 1 and not repos.alerts.history()[0]["acknowledged"]
+    settings.set("alerts", display_seconds=0)               # 0: until acknowledged
+    now[0] += 120
+    assert m.local_event(event(i=2))
+    now[0] += 3600
+    m.tick()
+    assert m.active
+    m.acknowledge()
+    settings.set("alerts", display_seconds=30, repeat=True, repeat_max_seconds=100.0)
+    now[0] += 120
+    assert m.local_event(event(i=3))
+    now[0] += 60
+    m.tick()
+    assert m.active                                          # a repeating alarm stays until it stops
+    now[0] += 60
+    m.tick()
+    m.tick()
+    assert m.active is None
+
+
 def test_quiet_hours(repos, settings):
     assert in_quiet_hours("22:00", "07:00", datetime(2026, 1, 1, 23, 0))
     assert not in_quiet_hours("22:00", "07:00", datetime(2026, 1, 1, 12, 0))

@@ -398,7 +398,7 @@ def test_live_stations_on_map_and_waveform_window(qapp, window):
     monitor.stations = [station]
     now = time.time()
     monitor.buffer.add(segment(start=now - 30, data=noise(30), nslc=station.nslc))
-    monitor.estimates = [Estimate(now - 30, 36.2, -119.1, 0.5, [None] * 5, "e1")]
+    monitor.estimates = [Estimate(now - 30, 36.2, -119.1, 0.5, [None] * 5, "e1", updated=now - 20)]
     window.sidebar.setCurrentRow(0)
     panel = window.digital.map
     assert pump(qapp, 5, lambda: panel.map is not None)
@@ -407,6 +407,10 @@ def test_live_stations_on_map_and_waveform_window(qapp, window):
     phases = [f["properties"].get("phase") for f in panel.map.waves]
     assert "P" in phases and "S" in phases
     assert "unconfirmed" in panel.network_status.text()
+    monitor.estimates[0].updated = now - 121                 # the text goes, the circles stay
+    panel.refresh_network()
+    assert "unconfirmed" not in panel.network_status.text() and panel.map.waves
+    monitor.estimates[0].updated = now - 20
     assert not panel.map.grab().isNull()
     window._announce_estimate(monitor.estimates[0])
     panel.select("station:XT.S01")

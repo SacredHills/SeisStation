@@ -440,6 +440,7 @@ class WebMap(QWidget):
         self._queue("fit", f"fit({west},{south},{east},{north});")
 
 
+NOTICE_SECONDS = 120              # how long "Possible earthquake" stays above the map
 CIRCLE_MAGNITUDE = 2.5            # reports at least this big, or near the station, get wave circles
 
 
@@ -606,7 +607,8 @@ class MapView(QWidget):
         lines = []
         if self.settings.get("network", "enabled"):
             lines.append(monitor.status)
-        for e in monitor.current_estimates()[-2:]:
+        recent = [e for e in monitor.current_estimates() if now - e.updated < NOTICE_SECONDS]
+        for e in recent[-2:]:
             lines.append(f"<span style='color:#f43f5e'><b>Possible earthquake</b></span> near "
                          f"{e.latitude:.2f}, {e.longitude:.2f} at {iso(e.origin)[11:19]} UTC · automatic estimate "
                          f"from {e.stations} stations, unconfirmed")

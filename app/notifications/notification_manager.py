@@ -101,10 +101,15 @@ class NotificationManager:
     def tick(self) -> None:
         with self._lock:
             alarm = self.active
-            if not alarm or not alarm["repeat"]:
+            if not alarm:
                 return
             cfg = self.settings.section("alerts")
             now = self.clock()
+            if not alarm["repeat"]:
+                shown = cfg["display_seconds"]
+                if shown and now - alarm["since"] >= shown:      # the history keeps it
+                    self.active = None
+                return
             if now - alarm["since"] > cfg["repeat_max_seconds"] or not cfg["sound"]:
                 alarm["repeat"] = False
             elif now >= self._next_repeat and self.sound:
