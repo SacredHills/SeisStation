@@ -3,7 +3,7 @@ import numpy as np
 from app.acquisition.acquisition_manager import AcquisitionManager, ReorderStage
 from app.acquisition.data_buffer import DataBuffer
 from app.models.station import Station
-from app.models.waveform import merge_segments
+from app.models.waveform import Segment, merge_segments
 from app.processing import waveform_processor
 from app.processing.resampling import minmax_envelope
 from conftest import T0, segment, wait_for
@@ -127,3 +127,21 @@ def test_simulation_end_to_end(settings):
     finally:
         manager.stop()
     assert not manager.running
+
+
+def test_bandpassed_samples_do_not_change_when_newer_data_arrives():
+    rate = 100.0
+    noise = np.random.default_rng(1).normal(0, 50, 6000)
+    swell = 600 * np.sin(2 * np.pi * 0.2 * np.arange(6000) / rate)
+    data = (16000 + noise + swell).astype(np.int32)
+
+    def shown(count):
+        segment = Segment("AM.R0000.00.EHZ", T0, rate, data[:count])
+        return waveform_processor.prepare([segment], T0 + 20, T0 + count / rate,
+                                          max_points=20000, band=(0.7, 10.0))
+
+    before, after = shown(5000), shown(5100)
+    # every sample drawn before the new second arrived is still where it was
+    old = np.interp(before.x, after.x, after.y)
+    assert np.allclose(old, before.y, atol=0.5)
+    assert np.std(before.y) > 5          # the filter still passes the noise band

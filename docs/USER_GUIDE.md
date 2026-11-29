@@ -22,6 +22,8 @@ recording.
 * **Window** presets from 10 s to 1 h, or *Custom*. Dragging or scrolling a live trace changes the window.
 * **Pause** freezes the display only. While paused, drag, scroll or use ◀ ▶ to look back.
 * **Auto scale**, **Amp + / −**, counts or physical units, display band-pass, channel visibility.
+  The band-pass only uses earlier samples, so the trace does not change after it is drawn; filtered peaks
+  appear slightly later than in the raw trace.
 * Move the pointer over a trace to read time and amplitude. Red lines mark triggers; shaded areas are gaps.
 * **Spectrogram**: channel and palette above the plot; FFT size, overlap, window, scale, frequency and dB
   limits in Settings. Scroll to zoom frequency. **Export image** saves a PNG. The **Sensitivity** slider

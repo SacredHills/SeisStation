@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from app.processing.filtering import zero_phase
+from app.processing.filtering import StreamingFilter, warmup_seconds
 from app.processing.resampling import minmax_envelope
 
 
@@ -23,7 +23,7 @@ class Trace:
 def prepare(segments, t0: float, t1: float, *, max_points: int = 4000, remove_mean: bool = True,
             band: tuple[float, float] | None = None, scale: float = 1.0, units: str = "counts") -> Trace | None:
     """``scale`` multiplies counts into display units (1/sensitivity for physical)."""
-    pad = 10.0 if band else 0.0
+    pad = warmup_seconds(band[0]) if band else 0.0
     parts = [s for s in segments if s.end > t0 - pad and s.start < t1 + pad]
     if not parts:
         return None
@@ -38,7 +38,7 @@ def prepare(segments, t0: float, t1: float, *, max_points: int = 4000, remove_me
             continue
         if band:
             piece = seg.slice_time(t0 - pad, t1 + pad)
-            filtered = zero_phase(piece.data - float(np.mean(piece.data)), band[0], band[1], seg.sample_rate)
+            filtered = StreamingFilter(band[0], band[1], seg.sample_rate)(piece.data)
             first = int(round((view.start - piece.start) * seg.sample_rate))
             values = filtered[first:first + view.npts]
         else:

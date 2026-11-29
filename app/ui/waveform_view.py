@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from app.models.channel import describe_channel
 from app.processing import waveform_processor
+from app.processing.filtering import warmup_seconds
 from app.ui.plot_markers import gap_spans, lines
 from app.ui.widgets import Background
 from app.utilities.time_utils import iso
@@ -159,7 +160,8 @@ class WaveformView(QWidget):
             self.range = (right - self.window_seconds, right)
         t0, t1 = self.range
         buffer = self.buffer
-        pad = 12.0
+        band = (cfg["filter_low"], cfg["filter_high"]) if cfg["filter_enabled"] else None
+        pad = warmup_seconds(band[0]) + 2.0 if band else 2.0
         width = max(400, self.graphics.width())
         requests = []
         for nslc in channels:
@@ -173,7 +175,6 @@ class WaveformView(QWidget):
                 if value:
                     scale, units = 1.0 / value, describe_channel(code).units
             requests.append((nslc, segments, scale, units))
-        band = (cfg["filter_low"], cfg["filter_high"]) if cfg["filter_enabled"] else None
 
         def work():
             return {nslc: waveform_processor.prepare(

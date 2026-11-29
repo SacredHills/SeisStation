@@ -35,3 +35,5 @@ sonification, USGS catalogue, maps and tentative matching, settings, Windows and
   runs on the interface thread only (a precaution against one known kind of Qt crash).
 * Fixed a likely cause of a Windows crash: trigger and gap markers on live plots are now reused instead
   of recreated on every redraw. The red marker no longer has a "trigger" caption.
+* Fixed the band-pass filtered waveform waving at its newest edge: the display now uses a filter that
+  only looks backwards, so drawn samples stay put (peaks appear slightly later than in the raw trace).

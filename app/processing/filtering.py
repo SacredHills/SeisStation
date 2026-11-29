@@ -15,16 +15,17 @@ def design_bandpass(low: float, high: float, rate: float, order: int = 4) -> np.
     return signal.butter(order, [low, high], btype="bandpass", fs=rate, output="sos")
 
 
-def zero_phase(data: np.ndarray, low: float, high: float, rate: float) -> np.ndarray:
-    """Forward-backward filter for display. Returns the input if it is too short."""
-    sos = design_bandpass(low, high, rate)
-    if sos is None or len(data) <= 3 * (2 * len(sos) + 1):
-        return np.asarray(data, dtype=float)
-    return signal.sosfiltfilt(sos, np.asarray(data, dtype=float))
+def warmup_seconds(low: float) -> float:
+    """Earlier data to run through the filter so its start-up has died away."""
+    return min(120.0, max(10.0, 8.0 / max(low, 1e-3)))
 
 
 class StreamingFilter:
-    """Causal filter carrying its state across packets of one continuous stream."""
+    """Causal filter carrying its state across packets of one continuous stream.
+
+    Causal means each output depends only on earlier input, so a sample already
+    drawn does not change when newer data arrives.
+    """
 
     def __init__(self, low: float, high: float, rate: float):
         self.sos = design_bandpass(low, high, rate)
