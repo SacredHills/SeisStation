@@ -7,6 +7,7 @@ from PySide6.QtCore import QRectF, QTimer, Signal
 from PySide6.QtWidgets import QComboBox, QLabel, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
 from app.processing import spectrogram_processor as sp
+from app.ui.plot_markers import lines
 from app.ui.spectrogram_view import colormap
 from app.ui.station_levels import StationLevels, auto_range
 from app.ui.station_view import StationDialog
@@ -49,7 +50,7 @@ class StationTile(QWidget):
         self.curve = self.plot.plot(pen=pg.mkPen(DEFAULT_COLOR, width=1), connect="finite")
         self.curve.setDownsampling(auto=True, method="peak")
         self.curve.setClipToView(True)
-        self._lines: list = []
+        self.picks = lines(self.plot.getPlotItem(), "#f87171")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 4)
         layout.setSpacing(1)
@@ -84,12 +85,7 @@ class StationTile(QWidget):
         else:
             self._show_waveform(segments)
         self.plot.setXRange(t0, t1, padding=0)
-        for line in self._lines:
-            self.plot.removeItem(line)
-        self._lines = [pg.InfiniteLine(t, angle=90, pen=pg.mkPen("#f87171", width=1.5))
-                       for t in picks if t0 <= t <= t1]
-        for line in self._lines:
-            self.plot.addItem(line, ignoreBounds=True)
+        self.picks.show([t for t in picks if t0 <= t <= t1])
 
     def _show_waveform(self, segments) -> None:
         times, values = [], []

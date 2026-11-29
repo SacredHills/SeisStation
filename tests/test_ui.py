@@ -370,6 +370,36 @@ def test_earthquake_list_follows_updates_and_shows_failures(qapp, window):
     assert "within 300 km" in panel.status.text() and panel.recent.rowCount() == 1
 
 
+def test_waveform_markers_are_reused(qapp):
+    from app.app_config import Settings
+    from app.processing.waveform_processor import prepare
+    from app.ui.waveform_view import WaveformView
+    from app.ui.widgets import destroy_widget
+    from conftest import noise, segment
+
+    view = WaveformView(Settings(), lambda code: None)
+    t0 = 1_700_000_000.0
+    nslc = "XT.S01..HHZ"
+    data = [segment(start=t0, data=noise(20), nslc=nslc), segment(start=t0 + 30, data=noise(30), nslc=nslc)]
+    trace = prepare(data, t0, t0 + 60)
+    view._build([nslc])
+    plot = view._plots[nslc]
+    view.events = [(t0 + 5, t0 + 9), (t0 + 40, None)]
+    view._apply({nslc: trace}, t0, t0 + 60)
+    assert [line.value() for line in plot["starts"].shown] == [t0 + 5, t0 + 40]
+    assert [line.value() for line in plot["ends"].shown] == [t0 + 9]
+    assert len(plot["gaps"].shown) == len(trace.gaps) > 0
+    made = list(plot["item"].items)
+    for shift in range(50):                                  # redrawn many times, nothing new is made
+        view.events = [(t0 + 5 + shift / 10, None)]
+        view._apply({nslc: trace}, t0, t0 + 60)
+    assert list(plot["item"].items) == made
+    assert len(plot["starts"].shown) == 1 and not plot["ends"].shown
+    view._apply({}, t0, t0 + 60)
+    assert not plot["gaps"].shown
+    destroy_widget(view)
+
+
 def test_fault_lines_checkbox(qapp, window):
     window.sidebar.setCurrentRow(0)
     panel = window.digital.map

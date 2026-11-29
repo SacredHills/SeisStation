@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from app.models.channel import describe_channel
 from app.processing import waveform_processor
+from app.ui.plot_markers import gap_spans, lines
 from app.ui.widgets import Background
 from app.utilities.time_utils import iso
 from app.utilities.unit_conversion import format_amplitude
@@ -126,7 +127,8 @@ class WaveformView(QWidget):
             cursor.hide()
             item.addItem(cursor, ignoreBounds=True)
             item.getViewBox().sigRangeChangedManually.connect(self._manual_range)
-            self._plots[nslc] = {"item": item, "curve": curve, "cursor": cursor, "extras": []}
+            self._plots[nslc] = {"item": item, "curve": curve, "cursor": cursor, "gaps": gap_spans(item),
+                                 "starts": lines(item, "#f87171"), "ends": lines(item, "#9aa4b8")}
         if not channels:
             self.graphics.addLabel("No waveform data. Connect to a Raspberry Shake or load a recording.",
                                    color="#9aa4b8")
@@ -187,9 +189,6 @@ class WaveformView(QWidget):
         self._applying = True
         for nslc, plot in self._plots.items():
             item = plot["item"]
-            for extra in plot["extras"]:
-                item.removeItem(extra)
-            plot["extras"].clear()
             trace = traces.get(nslc)
             if trace is None:
                 plot["curve"].setData([], [])
@@ -199,19 +198,11 @@ class WaveformView(QWidget):
                 if not self.paused:
                     half = (max(trace.peak, 1e-12) * 1.15 if cfg["autoscale"] else cfg["manual_amplitude"])
                     item.setYRange(-half, half, padding=0)
-                for start, end in trace.gaps:
-                    region = pg.LinearRegionItem((start, end), movable=False, brush=pg.mkBrush(248, 113, 113, 45),
-                                                 pen=pg.mkPen(248, 113, 113, 120))
-                    region.setZValue(-5)
-                    item.addItem(region, ignoreBounds=True)
-                    plot["extras"].append(region)
-            for start, end in self.events:
-                for t, color, label in ((start, "#f87171", "trigger"), (end, "#9aa4b8", None)):
-                    if t is not None and t0 <= t <= t1:
-                        line = pg.InfiniteLine(t, angle=90, pen=pg.mkPen(color, width=1.5), label=label,
-                                               labelOpts={"color": color, "position": 0.9})
-                        item.addItem(line, ignoreBounds=True)
-                        plot["extras"].append(line)
+            plot["gaps"].show([(start, end) for start, end in trace.gaps] if trace is not None else [])
+            # red: a trigger starts; gray: it ends
+            for name, column in (("starts", 0), ("ends", 1)):
+                plot[name].show([event[column] for event in self.events
+                                 if event[column] is not None and t0 <= event[column] <= t1])
         if self._plots and not self.paused:
             next(iter(self._plots.values()))["item"].setXRange(t0, t1, padding=0)
         self._applying = False

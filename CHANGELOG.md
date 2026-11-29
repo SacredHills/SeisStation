@@ -33,3 +33,5 @@ sonification, USGS catalogue, maps and tentative matching, settings, Windows and
 * Alerts clear from the screen after 30 seconds; the possible earthquake text lasts two minutes.
 * Crashes now leave a report in logs/crash.log; memory use is logged every minute; Python memory cleanup
   runs on the interface thread only (a precaution against one known kind of Qt crash).
+* Fixed a likely cause of a Windows crash: trigger and gap markers on live plots are now reused instead
+  of recreated on every redraw. The red marker no longer has a "trigger" caption.
