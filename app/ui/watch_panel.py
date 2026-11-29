@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import numpy as np
 import pyqtgraph as pg
-from PySide6.QtCore import QTimer, Signal
-from PySide6.QtWidgets import QComboBox, QLabel, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtCore import QRectF, QTimer, Signal
+from PySide6.QtWidgets import QComboBox, QLabel, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
+from app.processing import spectrogram_processor as sp
+from app.ui.spectrogram_view import colormap
 from app.ui.station_view import StationDialog
 from app.ui.waveform_view import DEFAULT_COLOR
 from app.ui.widgets import button, row
@@ -13,15 +15,24 @@ from app.ui.widgets import button, row
 SECONDS = 120.0
 LIMIT = 12
 PREFERENCE = "ui.watched_stations"
+SPECTROGRAMS = "ui.watched_spectrograms"      # the watched stations shown as spectrograms
+MODES = (("Waveform", "waveform"), ("Spectrogram", "spectrogram"))
 
 
 class StationTile(QWidget):
     open_requested = Signal(str)
     remove_requested = Signal(str)
+    mode_changed = Signal(str)
 
-    def __init__(self, key: str, parent=None):
+    def __init__(self, key: str, settings, mode: str = "waveform", parent=None):
         super().__init__(parent)
-        self.key = key
+        self.key, self.settings = key, settings
+        self.choice = QComboBox()
+        for text, value in MODES:
+            self.choice.addItem(text, value)
+        self.choice.setCurrentIndex(self.choice.findData(mode))
+        self.choice.setAccessibleName(f"What to show for {key}")
+        self.choice.currentIndexChanged.connect(lambda _: self._mode_chosen())
         self.title = QLabel(key)
         self.title.setWordWrap(True)
         self.plot = pg.PlotWidget(axisItems={"bottom": pg.DateAxisItem(orientation="bottom", utcOffset=0)})
@@ -29,8 +40,10 @@ class StationTile(QWidget):
         self.plot.setMouseEnabled(x=False, y=False)
         self.plot.hideButtons()
         self.plot.setMenuEnabled(False)
-        self.plot.getAxis("left").setStyle(showValues=False)
-        self.plot.getAxis("left").setWidth(8)
+        self.plot.getAxis("left").setWidth(30)       # the same in both modes, so time axes line up
+        self.plot.getAxis("left").enableAutoSIPrefix(False)
+        self.image = pg.ImageItem(axisOrder="row-major")
+        self.plot.addItem(self.image, ignoreBounds=True)
         self.curve = self.plot.plot(pen=pg.mkPen(DEFAULT_COLOR, width=1), connect="finite")
         self.curve.setDownsampling(auto=True, method="peak")
         self.curve.setClipToView(True)
@@ -38,15 +51,45 @@ class StationTile(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 4)
         layout.setSpacing(1)
-        top = row(self.title, button("Open", lambda: self.open_requested.emit(self.key),
-                                     tip="Larger view with spectrogram"),
-                  button("✕", lambda: self.remove_requested.emit(self.key), tip="Remove from this panel"),
-                  stretch=False)
-        top.setStretch(0, 1)
-        layout.addLayout(top)
+        self.title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        layout.addWidget(self.title)
+        layout.addLayout(row(self.choice, button("Open", lambda: self.open_requested.emit(self.key),
+                                                 tip="Larger view with both"),
+                             button("✕", lambda: self.remove_requested.emit(self.key),
+                                    tip="Remove from this panel")))
         layout.addWidget(self.plot)
+        self._style()
+
+    @property
+    def mode(self) -> str:
+        return self.choice.currentData()
+
+    def _style(self) -> None:
+        spectrogram = self.mode == "spectrogram"
+        self.curve.setVisible(not spectrogram)
+        self.image.setVisible(spectrogram)
+        axis = self.plot.getAxis("left")
+        axis.setStyle(showValues=spectrogram)
+        axis.setToolTip("Frequency (Hz)" if spectrogram else "")
+
+    def _mode_chosen(self) -> None:
+        self._style()
+        self.mode_changed.emit(self.key)
 
     def show_data(self, segments, picks, t0: float, t1: float) -> None:
+        if self.mode == "spectrogram":
+            self._show_spectrogram(segments, t0, t1)
+        else:
+            self._show_waveform(segments)
+        self.plot.setXRange(t0, t1, padding=0)
+        for line in self._lines:
+            self.plot.removeItem(line)
+        self._lines = [pg.InfiniteLine(t, angle=90, pen=pg.mkPen("#f87171", width=1.5))
+                       for t in picks if t0 <= t <= t1]
+        for line in self._lines:
+            self.plot.addItem(line, ignoreBounds=True)
+
+    def _show_waveform(self, segments) -> None:
         times, values = [], []
         for segment in segments:
             if segment.npts:
@@ -60,13 +103,26 @@ class StationTile(QWidget):
             self.plot.setYRange(-peak, peak, padding=0.05)
         else:
             self.curve.setData([], [])
-        self.plot.setXRange(t0, t1, padding=0)
-        for line in self._lines:
-            self.plot.removeItem(line)
-        self._lines = [pg.InfiniteLine(t, angle=90, pen=pg.mkPen("#f87171", width=1.5))
-                       for t in picks if t0 <= t <= t1]
-        for line in self._lines:
-            self.plot.addItem(line, ignoreBounds=True)
+
+    def _show_spectrogram(self, segments, t0: float, t1: float) -> None:
+        cfg = self.settings.section("spectrogram")
+        spec = sp.compute(segments, t0, t1, fft_size=cfg["fft_size"], overlap=cfg["overlap"],
+                          window=cfg["window"], max_columns=400) if segments else None
+        finite = spec.db[np.isfinite(spec.db)] if spec is not None else np.empty(0)
+        if not finite.size:
+            self.image.clear()
+            return
+        # stations differ widely in level, so each one gets its own color range
+        low, high = np.percentile(finite, (5, 99.5))
+        scaled = np.nan_to_num((spec.db - low) / max(high - low, 10.0), nan=-1.0)
+        colors = colormap(cfg["station_palette"], cfg["custom_palette"]).getLookupTable(0.0, 1.0, 256, alpha=True)
+        rgba = colors[np.clip(scaled * 255, 0, 255).astype(np.uint8)]
+        rgba[..., 3] = np.where(np.isnan(spec.db), 0, 255)          # gaps stay empty
+        self.image.setImage(rgba, autoLevels=False, levels=None, lut=None)
+        step, top = spec.freqs[1], spec.freqs[-1]
+        self.image.setRect(QRectF(float(spec.times[0] - spec.column_seconds / 2), float(-step / 2),
+                                  float(spec.column_seconds * spec.db.shape[1]), float(top + step)))
+        self.plot.setYRange(0, float(top), padding=0)
 
 
 class WatchPanel(QWidget):
@@ -100,6 +156,8 @@ class WatchPanel(QWidget):
                    stretch=False)
         head.insertStretch(1, 1)
         layout.addLayout(head)
+        layout.addLayout(row(QLabel("Show all as"), *(button(text, lambda _=False, v=value: self.show_all(v))
+                                                      for text, value in MODES)))
         pick = row(self.choice, self.add_button, stretch=False)
         pick.setStretch(0, 1)
         layout.addLayout(pick)
@@ -115,7 +173,9 @@ class WatchPanel(QWidget):
         return list(self.tiles)
 
     def _create(self, key: str) -> None:
-        tile = StationTile(key)
+        spectrograms = self.controller.repos.preferences.get(SPECTROGRAMS, [])
+        tile = StationTile(key, self.controller.settings, "spectrogram" if key in spectrograms else "waveform")
+        tile.mode_changed.connect(self._mode_changed)
         tile.plot.setBackground(self.controller.settings.get("waveform", "background"))
         tile.open_requested.connect(self.open_station)
         tile.remove_requested.connect(self.remove)
@@ -124,6 +184,16 @@ class WatchPanel(QWidget):
 
     def _save(self) -> None:
         self.controller.repos.preferences.set(PREFERENCE, self.watched)
+        self.controller.repos.preferences.set(
+            SPECTROGRAMS, [key for key, tile in self.tiles.items() if tile.mode == "spectrogram"])
+
+    def _mode_changed(self, _key: str) -> None:
+        self._save()
+        self.refresh()
+
+    def show_all(self, mode: str) -> None:
+        for tile in self.tiles.values():
+            tile.choice.setCurrentIndex(tile.choice.findData(mode))
 
     def add(self, key: str | None) -> None:
         if not key or key in self.tiles or len(self.tiles) >= LIMIT:
@@ -172,7 +242,7 @@ class WatchPanel(QWidget):
         elif not self.tiles:
             note = "Choose a station above and press Add."
         else:
-            note = "Last 2 minutes · each trace has its own scale · red line: sudden signal"
+            note = "Last 2 minutes · each station has its own scale · red line: sudden signal"
         self.note.setText(note)
         bounds = self.monitor.buffer.bounds()
         if not self.tiles:

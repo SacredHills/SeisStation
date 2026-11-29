@@ -364,6 +364,22 @@ def test_live_stations_on_map_and_waveform_window(qapp, window):
     watch.tiles["XT.S01"].open_requested.emit("XT.S01")
     assert watch.dialog.isVisible()
     watch.dialog.close()
+    tile = watch.tiles["XT.S01"]
+    assert tile.mode == "waveform" and tile.curve.isVisible() and not tile.image.isVisible()
+    tile.choice.setCurrentIndex(tile.choice.findData("spectrogram"))
+    assert tile.image.isVisible() and not tile.curve.isVisible() and tile.image.image is not None
+    assert watch.tiles["XT.GONE"].mode == "waveform"                  # chosen one by one
+    assert controller.repos.preferences.get("ui.watched_spectrograms") == ["XT.S01"]
+    from app.ui.watch_panel import WatchPanel
+    from app.ui.widgets import destroy_widget
+    again = WatchPanel(controller)                                   # remembered next time
+    assert again.tiles["XT.S01"].mode == "spectrogram" and again.tiles["XT.GONE"].mode == "waveform"
+    destroy_widget(again)
+    watch.show_all("spectrogram")
+    assert all(t.mode == "spectrogram" for t in watch.tiles.values())
+    watch.show_all("waveform")
+    assert tile.curve.isVisible() and controller.repos.preferences.get("ui.watched_spectrograms") == []
+    tile.choice.setCurrentIndex(tile.choice.findData("spectrogram"))
     watch.remove("XT.GONE")
     watch.remove("XT.S01")
     assert watch.watched == [] and watch.choice.currentData() == "XT.S01"
