@@ -9,7 +9,9 @@ import time
 
 import shiboken6
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen, QPolygonF
+from PySide6.QtGui import (
+    QColor, QFont, QFontMetricsF, QKeySequence, QPainter, QPainterPath, QPen, QPolygonF, QShortcut,
+)
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QLabel, QSplitter, QStackedLayout, QTabBar,
                                QVBoxLayout, QWidget)
 
@@ -464,10 +466,15 @@ class MapView(QWidget):
         heading.setWordWrap(True)
         self.recent = Table(["Time (UTC)", "Mag", "Place", "Depth", "Distance"])
         self.recent.sortByColumn(0, Qt.SortOrder.DescendingOrder)
-        self.recent.cellClicked.connect(lambda r, _: self.focus_event(self._row_id(r)))
+        self.recent.cellClicked.connect(lambda r, _: self.clicked_event(self._row_id(r)))
         self.recent.cellDoubleClicked.connect(lambda r, _: self.select(self._row_id(r)))
         check = button("Check now", self.controller.usgs.refresh, tip="Ask USGS for new earthquakes now")
-        top = row(heading, check, stretch=False)
+        self.clear_button = button("Unselect", self.clear_selection,
+                                   tip="Remove the highlight and resume automatic zoom (Esc, or click it again)")
+        self.clear_button.hide()
+        escape = QShortcut(QKeySequence(Qt.Key.Key_Escape), self, activated=self.clear_selection)
+        escape.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        top = row(heading, self.clear_button, check, stretch=False)
         top.setStretch(0, 1)
         recent_layout.addLayout(top)
         recent_layout.addWidget(self.recent, 1)
@@ -652,6 +659,22 @@ class MapView(QWidget):
     def _row_id(self, row_index: int) -> str:
         return self.recent.item(row_index, 0).data(Qt.ItemDataRole.UserRole)
 
+    def clicked_event(self, event_id: str) -> None:
+        """A click selects an earthquake; clicking the selected one again lets it go."""
+        if self.selected_event and self.selected_event.id == event_id:
+            self.clear_selection()
+        else:
+            self.focus_event(event_id)
+
+    def clear_selection(self) -> None:
+        if not self.selected_event:
+            return
+        self.selected_event = None
+        self.recent.clearSelection()
+        self.recent.setCurrentCell(-1, -1)
+        self.zoom.reset()            # the map may follow its automatic zoom again
+        self.refresh(True)
+
     def focus_event(self, event_id: str) -> None:
         """Highlight an earthquake and move the map to it."""
         event = self.controller.repos.usgs.get(event_id)
@@ -694,6 +717,7 @@ class MapView(QWidget):
 
     def refresh(self, force: bool = False) -> None:
         self._show_filters()
+        self.clear_button.setVisible(self.selected_event is not None)
         if self.map is None:
             return
         station = self.controller.station()

@@ -307,6 +307,30 @@ def test_recent_earthquake_list(qapp, window):
     panel.recent.cellClicked.emit(1, 0)
     assert panel.selected_event.id == "old" and panel.zoom.suspended
     assert panel.map.centre == pytest.approx([20.0, 10.0])
+    assert panel.clear_button.isVisible()
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    def click(event_id):
+        r = next(r for r in range(2) if panel._row_id(r) == event_id)
+        spot = panel.recent.visualItemRect(panel.recent.item(r, 0)).center()
+        QTest.mouseClick(panel.recent.viewport(), Qt.MouseButton.LeftButton, pos=spot)
+
+    click("old")                                             # clicking it again lets go
+    assert panel.selected_event is None and panel.recent.selected() is None
+    assert not panel.clear_button.isVisible() and not panel.zoom.suspended
+    panel.refresh(True)
+    assert panel.recent.selected() is None
+    click("old")
+    assert panel.selected_event.id == "old"
+    click("new")                                             # choosing another moves the selection
+    assert panel.selected_event.id == "new" and panel.recent.selected() == "new"
+    panel.clear_button.click()
+    assert panel.selected_event is None and panel.recent.selected() is None
+    click("new")
+    panel.recent.setFocus()
+    QTest.keyClick(panel.recent, Qt.Key.Key_Escape)
+    assert panel.selected_event is None and panel.recent.selected() is None
     panel.map.fit(-125, 32, -114, 42)
     assert not panel.map.grab().isNull() and panel.map.zoom_level > 3
 

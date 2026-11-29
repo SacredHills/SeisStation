@@ -32,7 +32,8 @@ recording.
   click a marker for details. Automatic zoom pauses for a while after you move the map. Marker size shows
   magnitude, colour shows depth. State, county, lake and river outlines and place names appear as you zoom
   in (offline, from Natural Earth). The **Recent earthquakes** list under the map shows the newest first:
-  click to show one on the map, double-click for details. Online tiles are optional (Settings → Map); respect the provider's policy.
+  click to show one on the map, double-click for details.
+  Click it again, press **Unselect** or Esc to let it go. Online tiles are optional (Settings → Map); respect the provider's policy.
 
 The app asks USGS every minute for all earthquakes of the past day (**Check now** asks at once). The line
 under the map shows when it last asked, or why it failed. USGS lists an earthquake some minutes after it

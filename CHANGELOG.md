@@ -27,3 +27,4 @@ sonification, USGS catalogue, maps and tentative matching, settings, Windows and
 * Each station keeps its own spectrogram sensitivity, levels and palette, also used by the side panel.
 * Earthquake list: all magnitudes by default, checked every minute, with a Check now button; failed
   updates are now shown under the map.
+* A selected earthquake can be unselected.
