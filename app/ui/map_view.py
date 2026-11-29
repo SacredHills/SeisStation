@@ -448,6 +448,7 @@ class MapView(QWidget):
         self.network_status.setWordWrap(True)
         layout.addWidget(self.network_status)
         self.open_settings_page = None
+        self.add_to_panel = None            # set by the main window
         self.station_dialog = None
         self.animation = QTimer(self, interval=500, timeout=self.refresh_network)
         self.stack = QStackedLayout()
@@ -549,7 +550,7 @@ class MapView(QWidget):
         if station:
             if self.station_dialog:
                 self.station_dialog.close()
-            self.station_dialog = StationDialog(self.controller, station, self)
+            self.station_dialog = StationDialog(self.controller, station, self, self.add_to_panel)
             self.station_dialog.show()
 
     def dispose(self) -> None:

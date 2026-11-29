@@ -6,7 +6,7 @@ import time
 
 from PySide6.QtCore import QByteArray, QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QIcon, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QMainWindow, QMenu, QStackedWidget,
+from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QMainWindow, QMenu, QSplitter, QStackedWidget,
                                QSystemTrayIcon, QVBoxLayout, QWidget)
 
 from app.acquisition.simulation import KINDS
@@ -27,6 +27,7 @@ from app.ui.general_settings import (AlertsPage, GeneralPage, NetworkPage, Secti
                                      StoragePage, UsgsPage)
 from app.ui.navigation import Header, Sidebar
 from app.ui.recording_manager import RecordingsPage
+from app.ui.watch_panel import WatchPanel
 from app.ui.widgets import Background, button, error
 from app.utilities.platform_utils import asset_path
 from app.utilities.unit_conversion import haversine_km
@@ -131,7 +132,14 @@ class MainWindow(QMainWindow):
         body = QHBoxLayout()
         body.setSpacing(0)
         body.addWidget(self.sidebar)
-        body.addWidget(self.stack, 1)
+        self.watch = WatchPanel(controller)
+        self.watch.hide()
+        self.columns = QSplitter(Qt.Orientation.Horizontal)
+        self.columns.addWidget(self.stack)
+        self.columns.addWidget(self.watch)
+        self.columns.setStretchFactor(0, 1)
+        self.columns.setChildrenCollapsible(False)
+        body.addWidget(self.columns, 1)
         outer.addLayout(body, 1)
         self.setCentralWidget(central)
 
@@ -151,6 +159,10 @@ class MainWindow(QMainWindow):
         self.header.mode_chosen.connect(self.sidebar.setCurrentRow)
         self.header.menu_button.toggled.connect(self.show_menu)
         QShortcut(QKeySequence("Ctrl+B"), self, activated=self.header.menu_button.toggle)
+        self.header.watch_button.toggled.connect(self.show_watch)
+        self.watch.closed.connect(lambda: self.header.watch_button.setChecked(False))
+        self.digital.map.add_to_panel = self.watch_station
+        self.header.watch_button.setChecked(controller.repos.preferences.get("ui.watch_panel", False))
         self.header.menu_button.setChecked(controller.repos.preferences.get("ui.menu", "shown") != "hidden")
         self.apply_theme()
         start = self.settings.get("general", "start_mode")
@@ -304,6 +316,18 @@ class MainWindow(QMainWindow):
         self.controller.repos.preferences.set("ui.menu", "shown" if on else "hidden")
         self._place_alert()
 
+    def show_watch(self, on: bool) -> None:
+        """Open or close the station panel on the right, and remember the choice."""
+        opening = on and self.watch.isHidden()
+        self.watch.setVisible(on)
+        if opening:
+            self.columns.setSizes([max(1, self.columns.width() - 360), 360])
+        self.controller.repos.preferences.set("ui.watch_panel", on)
+
+    def watch_station(self, key: str) -> None:
+        self.header.watch_button.setChecked(True)
+        self.watch.add(key)
+
     def _place_alert(self) -> None:
         area, banner = self.centralWidget(), self.alert_banner
         if area is None or banner.isHidden():
@@ -343,6 +367,7 @@ class MainWindow(QMainWindow):
         self.digital.map_timer.stop()
         self.drum.timer.stop()
         self.digital.drum_panel.timer.stop()
+        self.watch.timer.stop()
         self.audio.player.stop()
         self.sounds.stop()
         self.digital.map.dispose()

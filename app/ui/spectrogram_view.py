@@ -53,21 +53,30 @@ class SpectrogramView(QWidget):
         self.palette_box.currentTextChanged.connect(lambda p: self._set(palette=p))
         self.info = QLabel()
         self.info.setObjectName("dim")
-        layout.addLayout(row(QLabel("Spectrogram"), self.channel_box, QLabel("Palette"), self.palette_box,
-                             button("Reset frequency zoom", self.reset_zoom),
-                             button("Export image…", self.export_dialog), self.info))
+        compact = bool(prefix)                  # the station popup: one row, one channel
+        zoom = button("Reset zoom" if compact else "Reset frequency zoom", self.reset_zoom)
+        export = button("Export image…", self.export_dialog)
         self.sensitivity_slider = QSlider(Qt.Orientation.Horizontal)
         self.sensitivity_slider.setRange(-80, 80)
-        self.sensitivity_slider.setFixedWidth(240)
+        self.sensitivity_slider.setFixedWidth(150 if compact else 240)
         self.sensitivity_slider.setAccessibleName("Spectrogram sensitivity")
         self.sensitivity_slider.setToolTip("Right: weaker signals light up. Left: only strong signals show. "
                                            "Display only.")
         self.sensitivity_slider.valueChanged.connect(self.set_sensitivity)
         self.sensitivity_label = QLabel()
-        self.sensitivity_label.setMinimumWidth(60)
-        layout.addLayout(row(QLabel("Sensitivity"), self.sensitivity_slider, self.sensitivity_label,
-                             button("Auto", self.auto_levels, tip="Fit the colors to the data on screen"),
-                             button("Reset", lambda: self.set_sensitivity(0))))
+        self.sensitivity_label.setMinimumWidth(48 if compact else 60)
+        levels = (QLabel("Sensitivity"), self.sensitivity_slider, self.sensitivity_label,
+                  button("Auto", self.auto_levels, tip="Fit the colors to the data on screen"),
+                  button("Reset", lambda: self.set_sensitivity(0)))
+        if compact:
+            for unused in (self.channel_box, self.info):
+                unused.setParent(self)
+                unused.hide()
+            layout.addLayout(row(self.palette_box, zoom, export, 8, *levels))
+        else:
+            layout.addLayout(row(QLabel("Spectrogram"), self.channel_box, QLabel("Palette"), self.palette_box,
+                                 zoom, export, self.info))
+            layout.addLayout(row(*levels))
         self._result = None
         axis = pg.DateAxisItem(orientation="bottom", utcOffset=0)
         self.plot = pg.PlotWidget(axisItems={"bottom": axis})

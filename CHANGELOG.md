@@ -22,4 +22,4 @@ sonification, USGS catalogue, maps and tentative matching, settings, Windows and
 * Renamed to SeisStation. Existing settings and recordings carry over.
 * Alerts float over the bottom of the window instead of resizing the views, and resizing keeps the drum zoom.
 * The left menu can be hidden and shown.
-* Fixed the live needle stopping when data arrived unevenly, in long packets, or when the computer clock\n  differed from the instrument.\n
+* Fixed the live needle stopping when data arrived unevenly, in long packets, or when the computer clock\n  differed from the instrument.\n* Station panel for watching several stations; a more compact station window.

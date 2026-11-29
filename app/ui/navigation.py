@@ -58,6 +58,8 @@ class Header(QWidget):
         self.alert = QLabel()
         self.connect_button = button("Connect", connect, primary=True)
         self.record_button = button("Record", record)
+        self.watch_button = button("Station panel", lambda: None, checkable=True,
+                                   tip="Watch several network stations in a panel on the right")
         self.ack_button = button("Acknowledge", acknowledge, tip="Silence the alert; recording continues")
         top = QHBoxLayout()
         top.addWidget(self.menu_button)
@@ -69,6 +71,7 @@ class Header(QWidget):
         top.addWidget(self.digital)
         top.addWidget(self.drum)
         top.addStretch(1)
+        top.addWidget(self.watch_button)
         top.addWidget(self.record_button)
         top.addWidget(self.connect_button)
         bottom = QHBoxLayout()

@@ -12,7 +12,7 @@ from app.ui.drum_panel import DrumPanel
 from app.ui.map_view import MapView
 from app.ui.spectrogram_view import SpectrogramView
 from app.ui.waveform_view import DEFAULT_COLOR, WaveformView, channel_colors, with_channel_color
-from app.ui.widgets import PlaybackBar, button, row
+from app.ui.widgets import FlowLayout, PlaybackBar, button
 
 PRESETS = (("10 s", 10), ("30 s", 30), ("1 min", 60), ("5 min", 300), ("10 min", 600), ("30 min", 1800),
            ("1 hour", 3600))
@@ -77,10 +77,11 @@ class DigitalMode(QWidget):
         self.playback_bar = PlaybackBar(self.show_live)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
-        layout.addLayout(row(QLabel("Window"), self.window_box, self.custom, self.pause, self.back, self.forward,
-                             12, self.autoscale, button("Amp +", lambda: self._amplitude(0.5), tip="Zoom in"),
-                             button("Amp −", lambda: self._amplitude(2.0), tip="Zoom out"), self.units,
-                             self.filter, self.channels, self.colors, self.drum_toggle, self.map_toggle))
+        layout.addLayout(FlowLayout(
+            QLabel("Window"), self.window_box, self.custom, self.pause, self.back, self.forward, self.autoscale,
+            button("Amp +", lambda: self._amplitude(0.5), tip="Zoom in"),
+            button("Amp −", lambda: self._amplitude(2.0), tip="Zoom out"), self.units, self.filter, self.channels,
+            self.colors, self.drum_toggle, self.map_toggle))
         layout.addWidget(self.playback_bar)
         left = QSplitter(Qt.Orientation.Vertical)
         left.addWidget(self.waveform)

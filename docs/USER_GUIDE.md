@@ -49,7 +49,14 @@ Recent USGS reports (last 10 minutes) get solid circles; estimates are dashed.
 
 Estimates are automatic and unconfirmed, have no magnitude, assume a 10 km depth, can miss events and can be
 wrong (for example blasts, or distant earthquakes placed nearby). Data arrive with some delay. **This is not
-an earthquake early warning system.** Settings → Live Stations sets the radius, station count and thresholds.
+an earthquake early warning system.** **Station panel** at the top right opens a side panel with the last two minutes of up to 12 stations on one
+time axis. Add them from its list or with **Add to side panel** in a station's window. Only stations
+currently streamed can be shown; raise the radius or station count to offer more.
+
+The circles follow your computer's clock and a travel time model, while traces arrive a little later, so
+keep the clock synchronised.
+
+Settings → Live Stations sets the radius, station count and thresholds.
 
 ## Mechanical Drum
 

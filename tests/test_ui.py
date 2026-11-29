@@ -211,6 +211,18 @@ def test_drum_zoom_survives_a_resize(qapp):
     destroy_widget(renderer)
 
 
+def test_toolbar_wraps_so_the_station_panel_fits(qapp, window):
+    window.sidebar.setCurrentRow(0)
+    pump(qapp, 0.5)
+    digital = window.digital
+    window.header.watch_button.setChecked(True)
+    pump(qapp, 0.5)
+    assert window.minimumSizeHint().width() <= 1500
+    last = digital.map_toggle
+    assert last.geometry().right() <= digital.width()          # wrapped, not cut off
+    assert digital.drum_toggle.isVisible() and digital.splitter.y() > last.geometry().bottom()
+
+
 def test_left_menu_folds_away(qapp, window):
     window.sidebar.setCurrentRow(0)
     pump(qapp, 0.3)
@@ -335,5 +347,26 @@ def test_live_stations_on_map_and_waveform_window(qapp, window):
     window.digital.spectrogram.set_sensitivity(-10)
     assert controller.settings.get("spectrogram", "station_sensitivity_db") == 25
     dialog.close()
+    assert dialog.spectrogram.channel_box.isHidden() and dialog.spectrogram.info.isHidden()
+    watch = window.watch
+    assert watch.isHidden()
+    window.watch_station("XT.S01")                      # what "Add to side panel" calls
+    assert watch.isVisible() and watch.watched == ["XT.S01"]
+    assert pump(qapp, 5, lambda: watch.tiles["XT.S01"].curve.getData()[0] is not None)
+    assert "50 km" in watch.tiles["XT.S01"].title.text()
+    assert controller.repos.preferences.get("ui.watched_stations") == ["XT.S01"]
+    watch.add("XT.S01")                                  # no duplicates
+    watch.add("XT.GONE")
+    assert pump(qapp, 3, lambda: "not being streamed" in watch.tiles["XT.GONE"].title.text())
+    watch.tiles["XT.S01"].open_requested.emit("XT.S01")
+    assert watch.dialog.isVisible()
+    watch.dialog.close()
+    watch.remove("XT.GONE")
+    watch.remove("XT.S01")
+    assert watch.watched == [] and watch.choice.currentData() == "XT.S01"
+    watch.add_button.click()
+    assert watch.watched == ["XT.S01"]
+    watch.closed.emit()
+    assert watch.isHidden() and not watch.timer.isActive() and not window.header.watch_button.isChecked()
     panel.open_settings()
     assert window.sidebar.currentRow() == 5

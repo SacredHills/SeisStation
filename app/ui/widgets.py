@@ -5,10 +5,11 @@ import gc
 import logging
 
 import shiboken6
-from PySide6.QtCore import QCoreApplication, QEvent, QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
+from PySide6.QtCore import (QCoreApplication, QEvent, QObject, QRect, QRunnable, QSize, Qt, QThreadPool, QTimer,
+                            Signal)
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QColorDialog, QComboBox, QDoubleSpinBox,
-                               QFileDialog, QHBoxLayout, QHeaderView, QLineEdit, QMessageBox,
+                               QFileDialog, QHBoxLayout, QHeaderView, QLayout, QLineEdit, QMessageBox,
                                QLabel, QPlainTextEdit, QPushButton, QSlider, QSpinBox, QTableWidget,
                                QTableWidgetItem, QWidget)
 
@@ -102,6 +103,76 @@ def row(*widgets, stretch: bool = True) -> QHBoxLayout:
     if stretch:
         layout.addStretch(1)
     return layout
+
+
+class FlowLayout(QLayout):
+    """A row of controls that continues on the next line when the window is narrow."""
+
+    def __init__(self, *widgets, spacing: int = 6, parent=None):
+        super().__init__(parent)
+        self.setContentsMargins(0, 0, 0, 0)
+        self.setSpacing(spacing)
+        self._items: list = []
+        for widget in widgets:
+            self.addWidget(widget)
+
+    def addItem(self, item):
+        self._items.append(item)
+
+    def count(self):
+        return len(self._items)
+
+    def itemAt(self, index):
+        return self._items[index] if 0 <= index < len(self._items) else None
+
+    def takeAt(self, index):
+        return self._items.pop(index) if 0 <= index < len(self._items) else None
+
+    def expandingDirections(self):
+        return Qt.Orientation(0)
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, width):
+        return self._arrange(QRect(0, 0, width, 0), apply=False)
+
+    def setGeometry(self, rect):
+        super().setGeometry(rect)
+        self._arrange(rect, apply=True)
+
+    def sizeHint(self):
+        return self.minimumSize()
+
+    def minimumSize(self):
+        size = QSize(0, 0)
+        for item in self._items:
+            size = size.expandedTo(item.minimumSize())
+        return size
+
+    def _arrange(self, rect, apply: bool) -> int:
+        lines, line, used = [], [], 0
+        for item in self._items:
+            if item.isEmpty():                      # a hidden control takes no room
+                continue
+            size = item.sizeHint()
+            if line and used + size.width() > rect.width():
+                lines.append(line)
+                line, used = [], 0
+            line.append((item, size))
+            used += size.width() + self.spacing()
+        if line:
+            lines.append(line)
+        y = rect.y()
+        for line in lines:
+            height = max(size.height() for _, size in line)
+            x = rect.x()
+            for item, size in line:
+                if apply:
+                    item.setGeometry(QRect(x, y + (height - size.height()) // 2, size.width(), size.height()))
+                x += size.width() + self.spacing()
+            y += height + self.spacing()
+        return max(0, y - rect.y() - self.spacing())
 
 
 def error(parent, message: str) -> None:
