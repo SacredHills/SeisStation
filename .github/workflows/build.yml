@@ -160,6 +160,9 @@ jobs:
           cat "$RUNNER_TEMP"/sg/logs/*.log
           kill -0 $app          # fails if the application has exited
           kill $app
+      - name: Diagnose a failed launch
+        if: failure()
+        run: installers/macos/diagnose.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
