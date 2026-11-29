@@ -493,6 +493,9 @@ class WebMap(QWidget):
 
 WAVE_FRAME_MS = 50                # how often the wave circles move (20 times a second)
 NOTICE_SECONDS = 120              # how long "Possible earthquake" stays above the map
+NEAR_KM = 1500.0                  # smaller events this close to the station get circles too
+NO_LIMIT = -1                     # database searches return everything that matches
+MANY_STATIONS = 200               # beyond this, station markers are redrawn less often
 CIRCLE_MAGNITUDE = 2.5            # reports at least this big, or near the station, get wave circles
 
 
@@ -573,6 +576,7 @@ class MapView(QWidget):
         self.mover.setTimerType(Qt.TimerType.PreciseTimer)
         self._sources: list = []             # what the circles grow from, looked up twice a second
         self._waves_drawn = False
+        self._station_tick, self._station_count = 0, -1
         self.stack = QStackedLayout()
         holder = QWidget()
         holder.setLayout(self.stack)
@@ -653,13 +657,14 @@ class MapView(QWidget):
         sources = [(e.latitude, e.longitude, e.origin, "estimate")
                    for e in self.controller.network.current_estimates()]
         station = self.controller.station()
-        near = self.settings.get("network", "radius_km")
-        reports = [e for e in self.controller.repos.usgs.search(start=now - ESTIMATE_LIFETIME, limit=100)
+        # a station search reaching round the world does not make every tiny event a nearby one
+        near = min(self.settings.get("network", "radius_km"), NEAR_KM)
+        reports = [e for e in self.controller.repos.usgs.search(start=now - ESTIMATE_LIFETIME, limit=NO_LIMIT)
                    # small distant events would fill the map with circles nobody can record
                    if (e.magnitude or 0) >= CIRCLE_MAGNITUDE
                    or (station.has_coordinates and haversine_km(station.latitude, station.longitude,
                                                                 e.latitude, e.longitude) <= near)]
-        return sources + [(e.latitude, e.longitude, e.time, "usgs") for e in reports[:10]]
+        return sources + [(e.latitude, e.longitude, e.time, "usgs") for e in reports]
 
     def refresh_network(self) -> None:
         """Update station markers and move the wave fronts."""
@@ -671,7 +676,11 @@ class MapView(QWidget):
         now = time.time()
         self._sources = self.wave_sources(now) if self.settings.get("network", "show_waves") else []
         if self.map is not None:
-            self.map.set_stations(map_data.station_geojson(monitor.station_states()))
+            states = monitor.station_states()
+            self._station_tick += 1
+            if len(states) <= MANY_STATIONS or len(states) != self._station_count or self._station_tick >= 6:
+                self._station_tick, self._station_count = 0, len(states)
+                self.map.set_stations(map_data.station_geojson(states))
         waves = self.move_waves(now)
         lines = []
         if self.settings.get("network", "enabled"):
@@ -738,6 +747,7 @@ class MapView(QWidget):
         self.stack.addWidget(widget)
         self.stack.setCurrentWidget(widget)
         self._waves_drawn = False
+        self._station_count = -1
         self.zoom.reset()
         self.refresh(True)
         self.refresh_network()
@@ -785,7 +795,7 @@ class MapView(QWidget):
             UsgsEventDialog(self.controller, event_id, self).open()
 
     def _fill_recent(self, station) -> None:
-        newest = sorted(self.events, key=lambda e: e.time, reverse=True)[:100]
+        newest = sorted(self.events, key=lambda e: e.time, reverse=True)
         key = tuple((e.id, e.time, e.magnitude, e.place, e.depth_km) for e in newest) + (
             station.latitude, station.longitude)
         if key == self._recent_key:
@@ -839,7 +849,7 @@ class MapView(QWidget):
             start=time.time() - period if period else None,
             min_magnitude=self.magnitude.value() if self.magnitude.value() > -1 else None,
             max_depth=self.max_depth.value() if self.max_depth.value() > 0 else None,
-            bbox=self.region.currentData() if self.view == "world" else None, limit=3000)
+            bbox=self.region.currentData() if self.view == "world" else None, limit=NO_LIMIT)
         station = self.controller.station()
         if self.view == "local" and station.has_coordinates:
             radius = self.settings.get("map", "local_radius_km")

@@ -199,3 +199,36 @@ def test_multi_station_handshake_against_a_server():
     server.close()
     assert commands == ["HELLO", "STATION AAA CI", "SELECT HHZ.D", "DATA", "STATION NOPE CI",
                         "STATION BBB US", "SELECT 00BHZ.D", "DATA", "END"]
+
+
+def test_station_count_and_radius_are_not_capped(settings):
+    settings.set("network", radius_km=20000.0, max_stations=0, min_stations=40)
+    settings.set("map", local_radius_km=20000.0)
+    assert settings.get("network", "radius_km") == 20000.0 and settings.get("network", "max_stations") == 0
+    stations = ring(600)
+    assert len(choose(stations, 0, 20000.0)) == 600                # 0 means every station found
+    assert len(choose(stations, 500, 20000.0)) == 500
+    assert len({s.key for s in choose(stations, 500, 20000.0)}) == 500
+
+
+def test_far_away_noise_does_not_hide_a_nearby_source():
+    near = ring()
+    far = [RemoteStation("ZZ", f"F{i:03}", "", "HHZ", -40 + (i % 20) * 4.0, 20 + (i // 20) * 7.0, 100.0, 9000.0)
+           for i in range(300)]
+    origin = 5000.0
+    monitor = NetworkMonitor(lambda: defaults()["network"], lambda: HOME, clock=lambda: origin + 90)
+    monitor.stations = near + far
+    rng = np.random.default_rng(8)
+    for station in far:                                            # unrelated triggers around the world
+        monitor._add_pick(associator.Pick(station.key, station.latitude, station.longitude,
+                                          origin - 20 + float(rng.uniform(0, 80))))
+    for pick in picks_for(near, 36.9, -119.0, origin, jitter=0.05):
+        monitor._add_pick(pick)
+    for station in near:
+        monitor._last_data[station.key] = origin + 89
+    for _ in range(40):                                            # a pass is limited in time
+        monitor.tick()
+        if monitor.estimates:
+            break
+    found = monitor.current_estimates()
+    assert found and abs(found[0].latitude - 36.9) < 0.2 and abs(found[0].longitude + 119.0) < 0.2

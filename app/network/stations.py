@@ -3,9 +3,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import numpy as np
 import requests
 
 from app import USER_AGENT
+from app.network.associator import distances_km
 from app.utilities.time_utils import iso
 from app.utilities.unit_conversion import KM_PER_DEGREE, haversine_km
 
@@ -78,16 +80,26 @@ def parse_station_text(text: str, latitude: float, longitude: float,
 
 
 def choose(stations: list[RemoteStation], count: int, radius_km: float) -> list[RemoteStation]:
-    """Nearby stations that are spread out: locating a source needs different directions."""
+    """Nearby stations that are spread out: locating a source needs different directions.
+
+    A ``count`` of 0, or one covering every station found, takes them all.
+    """
+    if count <= 0 or count >= len(stations):
+        return sorted(stations, key=lambda s: s.distance_km)
     spacing = radius_km / (count ** 0.5) * 0.7
+    lats = np.array([s.latitude for s in stations])
+    lons = np.array([s.longitude for s in stations])
+    nearest = np.full(len(stations), np.inf)          # distance from each station to the closest chosen one
+    taken = np.zeros(len(stations), dtype=bool)
     picked: list[RemoteStation] = []
-    while spacing >= 0 and len(picked) < count:
-        for s in stations:
+    while len(picked) < count:
+        for i, s in enumerate(stations):
             if len(picked) >= count:
                 break
-            if s not in picked and all(haversine_km(s.latitude, s.longitude, o.latitude, o.longitude) >= spacing
-                                       for o in picked):
+            if not taken[i] and nearest[i] >= spacing:
                 picked.append(s)
+                taken[i] = True
+                nearest = np.minimum(nearest, distances_km(lats[i:i + 1], lons[i:i + 1], lats, lons)[0])
         if spacing == 0:
             break
         spacing = spacing / 2 if spacing > 2 else 0
@@ -102,9 +114,9 @@ def live_streams(host: str, port: int, timeout: float = 60.0) -> set:
 
 
 def fetch_stations(url: str, latitude: float, longitude: float, radius_km: float, now: float,
-                   available: set | None = None, timeout: float = 30.0) -> list[RemoteStation]:
+                   available: set | None = None, timeout: float = 120.0) -> list[RemoteStation]:
     params = {"latitude": f"{latitude:.4f}", "longitude": f"{longitude:.4f}",
-              "maxradius": f"{radius_km / KM_PER_DEGREE:.3f}", "level": "channel", "format": "text",
+              "maxradius": f"{min(180.0, radius_km / KM_PER_DEGREE):.3f}", "level": "channel", "format": "text",
               "channel": ",".join(CHANNELS), "endafter": iso(now)[:19], "includerestricted": "false",
               "nodata": "204"}
     try:

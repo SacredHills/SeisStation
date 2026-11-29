@@ -229,7 +229,7 @@ class CatalogueView(QWidget):
             self.status.setText(f"USGS returned {len(result)} events{more}. " + self.status.text())
 
     def refresh(self):
-        events = self.controller.repos.usgs.search(**self._filters(), bbox=self._bbox(), limit=3000)
+        events = self.controller.repos.usgs.search(**self._filters(), bbox=self._bbox(), limit=-1)
         station = self.controller.station()
         radius = self.radius.value()
         rows = []

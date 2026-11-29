@@ -72,6 +72,7 @@ class DataBuffer:
         self._runs: dict[str, list[_Run]] = {}
         self._lock = threading.RLock()
         self.revision = 0
+        self._since_trim = 0
 
     def add(self, seg: Segment) -> list[Segment]:
         """Store a segment and return only the portions that were new."""
@@ -135,6 +136,11 @@ class DataBuffer:
             runs.insert(index, _Run(piece))
 
     def _trim(self) -> None:
+        # looking through every channel on every packet is too slow for thousands of channels
+        self._since_trim += 1
+        if self._since_trim < len(self._runs) // 50:
+            return
+        self._since_trim = 0
         bytes_per_second = sum(r[-1].rate * r[-1].buf.dtype.itemsize for r in self._runs.values() if r)
         seconds = self.seconds
         if bytes_per_second:

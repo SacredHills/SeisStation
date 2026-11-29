@@ -44,3 +44,5 @@ sonification, USGS catalogue, maps and tentative matching, settings, Windows and
 * The estimated and reported wave circles move smoothly (20 times a second).
 * Audio playback has a Playback sample rate setting to slow the sound down.
 * macOS disk images (Apple silicon and Intel; not notarized).
+* No station-count, radius, side-panel or earthquake-list caps; a station count of 0 takes all in range.
+* Fixed the macOS build closing shortly after start.

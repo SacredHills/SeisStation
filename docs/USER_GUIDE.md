@@ -63,14 +63,14 @@ sensitivity, Auto levels and palette, separate from your own spectrogram. Other 
 When enough stations (5 by default) trigger in a pattern consistent with one source, the map marks a
 **possible earthquake** and draws predicted P (blue) and S (orange) wave fronts as expanding circles.
 Recent USGS reports (last 10 minutes) get solid circles if they are magnitude 2.5 or larger, or within the
-live station radius of your station; estimates are dashed. The *possible earthquake* text above the map goes away after two
+live station radius of your station (counted up to 1,500 km); estimates are dashed. The *possible earthquake* text above the map goes away after two
 minutes; estimated circles can continue for up to ten.
 
 Estimates are automatic and unconfirmed, have no magnitude, assume a 10 km depth, can miss events and can be
 wrong (for example blasts, or distant earthquakes placed nearby). Data arrive with some delay. **This is not
 an earthquake early warning system.**
 
-**Station panel** at the top right opens a side panel with the last two minutes of up to 12 stations on one
+**Station panel** at the top right opens a side panel with the last two minutes of the stations you choose on one
 time axis. Add them from its list or with **Add to side panel** in a station's window. Only stations
 currently streamed can be shown; raise the radius or station count to offer more.
 
@@ -82,7 +82,11 @@ fits it again.
 The circles follow your computer's clock and a travel time model, while traces arrive a little later, so
 keep the clock synchronised.
 
-Settings → Live Stations sets the radius, station count and thresholds.
+Settings → Live Stations sets the radius, station count and thresholds. There is no practical cap: a radius of
+20040 km covers the world, and a station count of **0** takes every streamed station in the radius. Large
+numbers take longer to connect (stations are requested one at a time), use more network, processor and
+memory, may be limited by the server, and can delay estimates. If the app gets slow, lower the count. Wave
+circles and automatic estimates still reach only about 1,700 km from a source (the travel-time table).
 
 ## Mechanical Drum
 

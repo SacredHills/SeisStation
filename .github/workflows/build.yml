@@ -196,3 +196,5 @@ jobs:
           python-version: "3.13"
       - run: pip install -r requirements.txt
       - run: python tools/live_network_check.py
+      - name: Many stations over a wide area
+        run: python tools/live_network_check.py 3000 300 120

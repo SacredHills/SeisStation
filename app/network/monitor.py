@@ -6,18 +6,25 @@ import threading
 import time
 from collections import deque
 
+import numpy as np
+
 from app.acquisition.data_buffer import DataBuffer
 from app.models.waveform import Segment
 from app.network import associator
 from app.network.picker import Picker
 from app.network.seedlink import NetworkSource
 from app.network.stations import choose, fetch_stations, live_streams
-from app.utilities.unit_conversion import haversine_km
+from app.utilities.unit_conversion import KM_PER_DEGREE, haversine_km
 
 log = logging.getLogger(__name__)
 LIVE_SECONDS = 90.0          # a station is "live" if data newer than this arrived
 ESTIMATE_LIFETIME = 600.0
 TRIGGER_SHOWN = 30.0
+BUFFER_BYTES = 64 * 1024 * 1024
+BYTES_PER_STATION = 160 * 1024       # room for a few minutes of one station's recent data
+LOCATE_SECONDS = 0.5                 # longest one pass spends searching for sources
+# picks farther apart than the travel time table reaches cannot be placed together
+GROUP_KM = associator.MAX_DISTANCE_DEG * KM_PER_DEGREE
 
 
 def station_key(seg: Segment) -> str:
@@ -32,7 +39,7 @@ class NetworkMonitor:
         self.on_estimate = on_estimate or (lambda estimate, new: None)
         self.clock, self.fetch, self.source_factory = clock, fetch, source_factory
         self.lookup = lookup
-        self.buffer = DataBuffer(600.0, 64 * 1024 * 1024)
+        self.buffer = DataBuffer(600.0, BUFFER_BYTES)
         self.stations: list = []
         self.estimates: list = []
         self.status = "Live stations are off"
@@ -40,7 +47,10 @@ class NetworkMonitor:
         self.source = None
         self._lock = threading.RLock()
         self._pickers: dict = {}
-        self._picks: deque = deque(maxlen=2000)
+        self._picks: deque = deque(maxlen=100_000)
+        self._index: dict = {}               # key -> station, rebuilt when the list is replaced
+        self._indexed = None
+        self._tried: set = set()             # pick groups already searched without a result
         self._last_data: dict[str, float] = {}
         self._last_pick: dict[str, float] = {}
         self._stop = threading.Event()
@@ -78,6 +88,7 @@ class NetworkMonitor:
             self._picks.clear()
             self._last_data.clear()
             self._last_pick.clear()
+            self._tried.clear()
         self.buffer.clear()
         self.status = "Live stations are off"
 
@@ -112,6 +123,7 @@ class NetworkMonitor:
                 if stop.is_set():
                     return
                 self.stations = stations
+                self.buffer.memory_limit = max(BUFFER_BYTES, len(stations) * BYTES_PER_STATION)
                 self._pickers = {s.key: Picker(cfg["trigger_ratio"]) for s in stations}
                 self.source = self.source_factory(stations, self._segment, cfg["server"], cfg["port"])
                 self.source.start()
@@ -125,7 +137,9 @@ class NetworkMonitor:
     def _segment(self, _source, seg: Segment) -> None:
         key = station_key(seg)
         with self._lock:
-            station = next((s for s in self.stations if s.key == key), None)
+            if self._indexed is not self.stations:
+                self._indexed, self._index = self.stations, {s.key: s for s in self.stations}
+            station = self._index.get(key)
             if station is None or seg.channel != station.channel:
                 return
             for piece in self.buffer.add(seg):
@@ -190,23 +204,49 @@ class NetworkMonitor:
                         owner.picks.append(pick)
                         changed.append((owner, False))
             minimum = int(self.config()["min_stations"])
-            for i, first in enumerate(free):
-                group = [p for p in free[i:] if p.time - first.time <= associator.WINDOW]
-                if len({p.station for p in group}) < minimum:
-                    continue
-                estimate = associator.locate(group, active, minimum)
-                if estimate:
-                    self._counter += 1
-                    estimate.ident, estimate.updated = f"estimate-{self._counter}", now
-                    self.estimates.append(estimate)
-                    changed.append((estimate, True))
-                    break
+            found = self._locate_one(free, active, minimum)
+            if found:
+                self._counter += 1
+                found.ident, found.updated = f"estimate-{self._counter}", now
+                self.estimates.append(found)
+                changed.append((found, True))
             live = len(active)
         if self.source:
             self.status = (f"{live} of {len(self.stations)} stations live" if live else
                            f"Waiting for station data ({self.source.message or self.source.state.value})")
         for estimate, new in changed:
             self.on_estimate(estimate, new)
+
+    def _locate_one(self, free: list, active: list, minimum: int):
+        """The first source that explains picks close in both time and place, or None.
+
+        With many stations there are many unrelated picks, so each group is made
+        of neighbours, is searched once, and a pass has a time budget.
+        """
+        if len(free) < minimum:
+            return None
+        times = np.array([p.time for p in free])
+        lats = np.array([p.latitude for p in free])
+        lons = np.array([p.longitude for p in free])
+        if len(self._tried) > 50_000:
+            self._tried.clear()
+        deadline = time.monotonic() + LOCATE_SECONDS
+        for i, first in enumerate(free):
+            end = int(np.searchsorted(times, first.time + associator.WINDOW, side="right"))
+            if end - i < minimum:
+                continue
+            near = associator.distances_km(lats[i:i + 1], lons[i:i + 1], lats[i:end], lons[i:end])[0] <= GROUP_KM
+            group = [free[i + k] for k in np.nonzero(near)[0]]
+            key = (first.station, first.time, len(group), minimum)
+            if key in self._tried or len({p.station for p in group}) < minimum:
+                continue
+            estimate = associator.locate(group, active, minimum)
+            if estimate:
+                return estimate
+            self._tried.add(key)
+            if time.monotonic() > deadline:
+                break                       # the rest are searched on the next pass
+        return None
 
     # ---- queries for the interface ----------------------------------------------
     def station_states(self) -> list[tuple]:

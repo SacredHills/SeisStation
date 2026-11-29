@@ -112,7 +112,7 @@ SCHEMA: dict[str, tuple[str, tuple[Field, ...]]] = {
         _f("station_palette", "Station windows: default color palette", "Inferno", choices=PALETTES),
     )),
     "map": ("Map", (
-        _f("local_radius_km", "Local map radius (km)", 300.0, lo=10, hi=5000),
+        _f("local_radius_km", "Local map radius (km)", 300.0, lo=1, hi=20040),
         _f("show_filters", "Show the filter and zoom controls above the map", False),
         _f("show_faults", "Show fault lines", False),
         _f("auto_zoom", "Automatic zoom", "automatic",
@@ -129,9 +129,11 @@ SCHEMA: dict[str, tuple[str, tuple[Field, ...]]] = {
     "network": ("Live Stations", (
         _f("enabled", "Follow nearby professional stations", False,
            help="Streams open real-time data from EarthScope (USGS and regional networks)."),
-        _f("radius_km", "Search radius around your station (km)", 400.0, lo=50, hi=1500),
-        _f("max_stations", "Number of stations", 30, lo=5, hi=80),
-        _f("min_stations", "Stations needed to estimate an earthquake", 5, lo=4, hi=12,
+        _f("radius_km", "Search radius around your station (km)", 400.0, lo=1, hi=20040,
+           help="20040 km reaches the whole world."),
+        _f("max_stations", "Number of stations (0 = all in the radius)", 30, lo=0, hi=1000000,
+           help="Many stations take longer to connect and use more network, processor and memory."),
+        _f("min_stations", "Stations needed to estimate an earthquake", 5, lo=4, hi=1000,
            help="Fewer finds smaller events but gives more false estimates."),
         _f("trigger_ratio", "Station trigger threshold (STA/LTA)", 5.0, lo=2.5, hi=30),
         _f("show_waves", "Draw expanding wave circles", True),

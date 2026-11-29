@@ -31,16 +31,15 @@ def follow_mac_habits(application, window) -> None:
     """Command+Q really quits, and clicking the Dock icon brings a hidden window back.
 
     Without this, "Keep running in tray" would turn every quit request into hiding the window.
+    ``application`` must come from ``create_application``. A Python event filter on the whole
+    application must not be used here: wrapping the web map's internal objects crashes macOS.
     """
-    from PySide6.QtCore import QEvent, QObject, Qt
+    from PySide6.QtCore import Qt
 
-    class QuitRequests(QObject):
-        def eventFilter(self, watched, event):
-            if event.type() == QEvent.Type.Quit:
-                window.quitting = True
-            return False
+    def quit_requested():
+        window.quitting = True
 
-    application.installEventFilter(QuitRequests(window))
+    application.on_quit_request = quit_requested
 
     def activated(state):
         if state == Qt.ApplicationState.ApplicationActive and window.isHidden() and not window.quitting:
@@ -50,7 +49,7 @@ def follow_mac_habits(application, window) -> None:
 
 
 def create_application(argv):
-    from PySide6.QtCore import QCoreApplication, Qt
+    from PySide6.QtCore import QCoreApplication, QEvent, Qt
     # required before the application object when web and 3D views share a window
     QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
     try:
@@ -59,7 +58,16 @@ def create_application(argv):
         log.warning("Qt WebEngine is unavailable: %s", exc)
     from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication
-    application = QApplication.instance() or QApplication(argv)
+
+    class Application(QApplication):
+        on_quit_request = None           # called before a request to quit closes the windows
+
+        def event(self, event):          # sees only events addressed to the application itself
+            if event.type() == QEvent.Type.Quit and self.on_quit_request:
+                self.on_quit_request()
+            return super().event(event)
+
+    application = QApplication.instance() or Application(argv)
     application.setApplicationName(APP_NAME)
     application.setApplicationVersion(__version__)
     application.setDesktopFileName("seisstation")

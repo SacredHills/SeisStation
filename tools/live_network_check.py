@@ -1,4 +1,7 @@
-"""Check live station streaming against the real services (needs Internet access)."""
+"""Check live station streaming against the real services (needs Internet access).
+
+    python tools/live_network_check.py [radius_km] [station_count] [seconds]
+"""
 import sys
 import time
 from pathlib import Path
@@ -10,11 +13,15 @@ from app.models.station import Station  # noqa: E402
 from app.network.monitor import NetworkMonitor  # noqa: E402
 
 config = defaults()["network"]
+seconds = 180
+if len(sys.argv) > 3:
+    config.update(radius_km=float(sys.argv[1]), max_stations=int(sys.argv[2]))
+    seconds = int(sys.argv[3])
 home = Station("AM", "R0000", "00", 36.7, -119.8, 0.0, "")      # central California
 monitor = NetworkMonitor(lambda: config, lambda: home)
 monitor.start()
 try:
-    for _ in range(18):
+    for _ in range(seconds // 10):
         time.sleep(10)
         states = monitor.station_states()
         delays = sorted(d for _, _, d in states if d is not None)

@@ -1,5 +1,9 @@
 """Real widgets driven off-screen with SIMULATION data."""
+import os
+import subprocess
+import sys
 import time
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -575,14 +579,33 @@ def test_wave_circles_move_between_status_updates(qapp, window):
     assert quake_map.map.waves == []
 
 
-def test_mac_quit_is_not_turned_into_hiding(qapp, window):
-    from PySide6.QtCore import QEvent
+def test_mac_quit_is_not_turned_into_hiding(tmp_path):
+    # in its own process: only one application object can exist, and the test run already has one
+    script = """
+from PySide6.QtCore import QEvent, QObject
+from app.application import create_application, follow_mac_habits
 
-    from app.application import follow_mac_habits
+class Window(QObject):
+    quitting = False
+    def isHidden(self):
+        return False
 
-    follow_mac_habits(qapp, window)
-    assert not window.quitting
-    qapp.sendEvent(window, QEvent(QEvent.Type.User))          # other events change nothing
-    assert not window.quitting
-    qapp.sendEvent(qapp, QEvent(QEvent.Type.Quit))
-    assert window.quitting
+application = create_application(["test"])
+window = Window()
+follow_mac_habits(application, window)
+application.sendEvent(window, QEvent(QEvent.Type.Quit))      # not addressed to the application
+assert not window.quitting
+application.sendEvent(application, QEvent(QEvent.Type.Quit))
+assert window.quitting
+print("ok")
+"""
+    root = Path(__file__).resolve().parents[1]
+    done = subprocess.run([sys.executable, "-c", script], cwd=root, capture_output=True, text=True, timeout=60,
+                          env={**os.environ, "QT_QPA_PLATFORM": "offscreen"})
+    assert done.returncode == 0 and "ok" in done.stdout, done.stderr
+
+
+def test_station_panel_holds_any_number_of_stations(window):
+    for i in range(40):
+        window.watch.add(f"XT.S{i:03}")
+    assert len(window.watch.watched) == 40

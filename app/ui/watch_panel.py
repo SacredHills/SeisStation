@@ -15,7 +15,6 @@ from app.ui.waveform_view import DEFAULT_COLOR
 from app.ui.widgets import button, row
 
 SECONDS = 120.0
-LIMIT = 12
 PREFERENCE = "ui.watched_stations"
 SPECTROGRAMS = "ui.watched_spectrograms"      # the watched stations shown as spectrograms
 MODES = (("Waveform", "waveform"), ("Spectrogram", "spectrogram"))
@@ -199,7 +198,7 @@ class WatchPanel(QWidget):
             tile.choice.setCurrentIndex(tile.choice.findData(mode))
 
     def add(self, key: str | None) -> None:
-        if not key or key in self.tiles or len(self.tiles) >= LIMIT:
+        if not key or key in self.tiles:
             return
         self._create(key)
         self._save()
@@ -234,14 +233,12 @@ class WatchPanel(QWidget):
             for text, key in offered:
                 self.choice.addItem(text, key)
             self.choice.setCurrentIndex(max(0, self.choice.findData(current)))
-        self.add_button.setEnabled(bool(offered) and len(self.tiles) < LIMIT)
+        self.add_button.setEnabled(bool(offered))
         self.enable.setVisible(not enabled)
         if not enabled:
             note = "Live stations are off."
         elif not states:
             note = self.monitor.status
-        elif len(self.tiles) >= LIMIT:
-            note = f"The panel holds up to {LIMIT} stations."
         elif not self.tiles:
             note = "Choose a station above and press Add."
         else:

@@ -29,9 +29,11 @@ class NetworkSource(SeedLinkSource):
         if not self.server_id.lower().startswith("seedlink"):
             raise SeedLinkError(f"unexpected greeting {self.server_id!r}")
         accepted = 0
-        for s in self.stations:
+        for number, s in enumerate(self.stations):
             if self._stop.is_set():
                 raise SeedLinkError("stopped")
+            if number and number % 20 == 0:          # long lists take a while: show how far it is
+                self.set_state(State.CONNECTING, f"asked for {number} of {len(self.stations)} stations")
             try:
                 self._command(f"STATION {s.code} {s.network}")
                 self._command(f"SELECT {s.location}{s.channel}.D")
