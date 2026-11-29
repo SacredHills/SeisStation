@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QComboBox, QFileDialog, QLabel, QSlider, QVBoxLayo
 
 from app.app_config import PALETTES
 from app.processing import spectrogram_processor as sp
+from app.ui.station_levels import NAMES, auto_range
 from app.ui.widgets import Background, FlowLayout, button, error
 
 STOPS = {
@@ -31,11 +32,11 @@ def colormap(name: str, custom: str = "") -> pg.ColorMap:
 
 
 class SpectrogramView(QWidget):
-    def __init__(self, settings, sensitivity, parent=None, prefix: str = ""):
-        """``prefix`` gives a view its own levels and palette ("station_" for the station popup)."""
+    def __init__(self, settings, sensitivity, parent=None, levels=None):
+        """``levels`` (a StationLevels) gives a station window its own dB range and palette."""
         super().__init__(parent)
         self.settings = settings
-        self.prefix = prefix
+        self.own = levels
         self.sensitivity = sensitivity
         self.buffer = None
         self.channels: list[str] = []
@@ -53,7 +54,7 @@ class SpectrogramView(QWidget):
         self.palette_box.currentTextChanged.connect(lambda p: self._set(palette=p))
         self.info = QLabel()
         self.info.setObjectName("dim")
-        compact = bool(prefix)                  # the station popup: one row, one channel
+        compact = levels is not None            # a station window: one row, one channel
         zoom = button("Reset zoom" if compact else "Reset frequency zoom", self.reset_zoom)
         export = button("Export image…", self.export_dialog)
         self.sensitivity_slider = QSlider(Qt.Orientation.Horizontal)
@@ -65,18 +66,18 @@ class SpectrogramView(QWidget):
         self.sensitivity_slider.valueChanged.connect(self.set_sensitivity)
         self.sensitivity_label = QLabel()
         self.sensitivity_label.setMinimumWidth(48 if compact else 60)
-        levels = (QLabel("Sensitivity"), self.sensitivity_slider, self.sensitivity_label,
+        controls = (QLabel("Sensitivity"), self.sensitivity_slider, self.sensitivity_label,
                   button("Auto", self.auto_levels, tip="Fit the colors to the data on screen"),
                   button("Reset", lambda: self.set_sensitivity(0)))
         if compact:
             for unused in (self.channel_box, self.info):
                 unused.setParent(self)
                 unused.hide()
-            layout.addLayout(FlowLayout(self.palette_box, zoom, export, *levels))
+            layout.addLayout(FlowLayout(self.palette_box, zoom, export, *controls))
         else:
             layout.addLayout(FlowLayout(QLabel("Spectrogram"), self.channel_box, QLabel("Palette"),
                                         self.palette_box, zoom, export, self.info))
-            layout.addLayout(FlowLayout(*levels))
+            layout.addLayout(FlowLayout(*controls))
         self._result = None
         axis = pg.DateAxisItem(orientation="bottom", utcOffset=0)
         self.plot = pg.PlotWidget(axisItems={"bottom": axis})
@@ -96,36 +97,44 @@ class SpectrogramView(QWidget):
         self._show_sensitivity()
 
     def _get(self, name: str):
-        return self.settings.get("spectrogram", self.prefix + name)
+        if self.own:
+            return self.own.values()[name]
+        return self.settings.get("spectrogram", name)
 
     def _set(self, **values) -> None:
-        self.settings.set("spectrogram", **{self.prefix + name: value for name, value in values.items()})
+        if self.own:
+            self.own.set(**values)
+        else:
+            self.settings.set("spectrogram", **values)
 
     def _config(self) -> dict:
         """Spectrogram settings with this view's own levels and palette."""
         cfg = self.settings.section("spectrogram")
-        for name in ("db_min", "db_max", "sensitivity_db", "palette"):
-            cfg[name] = cfg[self.prefix + name]
+        if self.own:
+            values = self.own.values()
+            cfg.update({name: values[name] for name in NAMES})
         return cfg
 
     def set_sensitivity(self, value: float) -> None:
+        if self.own and self._get("db_min") is None:      # keep the range steady from now on
+            self._fit()
         self._set(sensitivity_db=float(value))
         self._show_sensitivity()
         self._redraw()
 
+    def _fit(self) -> bool:
+        """Set the dB range from what is currently displayed."""
+        found = auto_range(self._result[0][1]) if self._result is not None else None
+        if found is None:
+            return False
+        self._set(db_min=found[0], db_max=found[1])
+        return True
+
     def auto_levels(self) -> None:
-        """Choose the dB range from what is currently displayed."""
-        if self._result is None:
-            return
-        values = self._result[0][1]
-        values = values[np.isfinite(values)]
-        if not values.size:
-            return
-        low, high = np.percentile(values, (5, 99.5))
-        self._set(db_min=float(np.floor(low)), db_max=float(max(np.ceil(high), np.floor(low) + 10)),
-                  sensitivity_db=0.0)
-        self._show_sensitivity()
-        self._redraw()
+        if self._fit():
+            self._set(sensitivity_db=0.0)
+            self._show_sensitivity()
+            self._redraw()
 
     def _show_sensitivity(self) -> None:
         value = self._get("sensitivity_db")
@@ -212,7 +221,10 @@ class SpectrogramView(QWidget):
         self.last = spec
         self._result = (result, t0, t1)
         gain = cfg["sensitivity_db"]
-        db_min, db_max = cfg["db_min"] - gain, max(cfg["db_max"], cfg["db_min"] + 1) - gain
+        low_db, high_db = cfg["db_min"], cfg["db_max"]
+        if low_db is None:                       # a station not adjusted yet follows its data
+            low_db, high_db = auto_range(image) or (0.0, 10.0)
+        db_min, db_max = low_db - gain, max(high_db, low_db + 1) - gain
         cmap = colormap(cfg["palette"], cfg["custom_palette"])
         self.bar.setColorMap(cmap)
         self.bar.setLevels((db_min, db_max))

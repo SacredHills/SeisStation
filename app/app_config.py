@@ -109,10 +109,7 @@ SCHEMA: dict[str, tuple[str, tuple[Field, ...]]] = {
         _f("sensitivity_db", "Sensitivity (dB, higher shows weaker signals)", 0.0, lo=-80, hi=80),
         _f("palette", "Color palette", "Inferno", choices=PALETTES),
         _f("custom_palette", "Custom palette colors (low to high)", "#000000,#1e3a8a,#7c3aed,#f8fafc"),
-        _f("station_db_min", "Station popup: minimum dB", -20.0, lo=-300, hi=300),
-        _f("station_db_max", "Station popup: maximum dB", 60.0, lo=-300, hi=300),
-        _f("station_sensitivity_db", "Station popup: sensitivity (dB)", 0.0, lo=-80, hi=80),
-        _f("station_palette", "Station popup: color palette", "Inferno", choices=PALETTES),
+        _f("station_palette", "Station windows: default color palette", "Inferno", choices=PALETTES),
     )),
     "map": ("Map", (
         _f("local_radius_km", "Local map radius (km)", 300.0, lo=10, hi=5000),
@@ -291,6 +288,10 @@ def coerce(field: Field, value):
     return value
 
 
+# stored by earlier versions; now kept per station, so older profiles may still contain them
+RETIRED = {("spectrogram", name) for name in ("station_db_min", "station_db_max", "station_sensitivity_db")}
+
+
 class Settings:
     """Thread safe settings store, saved automatically on every change."""
 
@@ -367,7 +368,10 @@ class Settings:
             for section, values in incoming.items():
                 if section not in SCHEMA:
                     raise ValueError(f"unknown section {section}")
-                for key, value in values.items():
+                for key, value in list(values.items()):
+                    if (section, key) in RETIRED:
+                        del values[key]
+                        continue
                     coerce(self._field(section, key), value)
         except (OSError, KeyError, TypeError, AttributeError, json.JSONDecodeError) as exc:
             raise ValueError(f"Invalid configuration profile: {exc}") from exc

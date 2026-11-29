@@ -5,6 +5,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QDialog, QLabel, QSizePolicy, QSplitter, QVBoxLayout
 
 from app.ui.spectrogram_view import SpectrogramView
+from app.ui.station_levels import StationLevels
 from app.ui.waveform_view import WaveformView
 from app.ui.widgets import button, row
 
@@ -30,7 +31,9 @@ class StationDialog(QDialog):
         self.waveform = _OneChannel(controller.settings, station.nslc)
         self.waveform.set_source(self.monitor.buffer)
         self.waveform.window_override = 120.0
-        self.spectrogram = SpectrogramView(controller.settings, lambda _channel: None, prefix="station_")
+        self.spectrogram = SpectrogramView(controller.settings, lambda _channel: None,
+                                           levels=StationLevels(controller.repos.preferences,
+                                                                controller.settings, station.key))
         self.spectrogram.set_source(self.monitor.buffer)
         self.waveform.readout.hide()
         splitter = QSplitter(Qt.Orientation.Vertical)

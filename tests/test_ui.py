@@ -346,9 +346,22 @@ def test_live_stations_on_map_and_waveform_window(qapp, window):
     after = controller.settings.section("spectrogram")
     for key in ("sensitivity_db", "db_min", "db_max", "palette"):
         assert after[key] == mine[key], key           # the popup leaves the main spectrogram alone
-    assert after["station_sensitivity_db"] == 25 and after["station_palette"] == "Viridis"
+    own = controller.repos.preferences.get("ui.station_spectrograms")["XT.S01"]
+    assert own["sensitivity_db"] == 25 and own["palette"] == "Viridis" and own["db_max"] > own["db_min"]
     window.digital.spectrogram.set_sensitivity(-10)
-    assert controller.settings.get("spectrogram", "station_sensitivity_db") == 25
+    assert dialog.spectrogram._get("sensitivity_db") == 25
+
+    from app.ui.station_view import StationDialog
+    from app.ui.widgets import destroy_widget
+    other = StationDialog(controller, RemoteStation("XT", "S02", "", "HHZ", 36.1, -119.0, 100.0, 60.0))
+    assert other.spectrogram.sensitivity_slider.value() == 0        # each station has its own
+    assert other.spectrogram._get("db_min") is None
+    other.spectrogram.set_sensitivity(-15)
+    assert dialog.spectrogram._get("sensitivity_db") == 25
+    destroy_widget(other)
+    again = StationDialog(controller, station)                      # remembered
+    assert again.spectrogram.sensitivity_slider.value() == 25 and again.spectrogram._get("palette") == "Viridis"
+    destroy_widget(again)
     dialog.close()
     assert dialog.spectrogram.channel_box.isHidden() and dialog.spectrogram.info.isHidden()
     watch = window.watch
@@ -368,6 +381,12 @@ def test_live_stations_on_map_and_waveform_window(qapp, window):
     assert tile.mode == "waveform" and tile.curve.isVisible() and not tile.image.isVisible()
     tile.choice.setCurrentIndex(tile.choice.findData("spectrogram"))
     assert tile.image.isVisible() and not tile.curve.isVisible() and tile.image.image is not None
+    own = tile.levels.values()                                      # follows what its window set
+    assert tile.db_range == (own["db_min"] - 25, own["db_max"] - 25)
+    before = tile.image.image.copy()
+    tile.levels.set(sensitivity_db=-40.0)
+    watch.refresh()
+    assert tile.db_range[0] == own["db_min"] + 40 and (tile.image.image != before).any()
     assert watch.tiles["XT.GONE"].mode == "waveform"                  # chosen one by one
     assert controller.repos.preferences.get("ui.watched_spectrograms") == ["XT.S01"]
     from app.ui.watch_panel import WatchPanel

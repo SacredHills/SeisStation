@@ -41,7 +41,8 @@ recording.
 Set your station's latitude and longitude, then tick **Live stations** above the map. The app streams the
 vertical channel of open professional stations nearby that `rtserve.earthscope.org` actually streams (not
 every listed station is) and shows them on the map as triangles (your own is the blue one): green is delivering data, yellow has just detected a sudden signal, grey is silent. Click a station for
-its live waveform and spectrogram. Its sensitivity, Auto levels and palette are separate from your own spectrogram. Other stations' data are not recorded.
+its live waveform and spectrogram. Each station remembers its own
+sensitivity, Auto levels and palette, separate from your own spectrogram. Other stations' data are not recorded.
 
 When enough stations (5 by default) trigger in a pattern consistent with one source, the map marks a
 **possible earthquake** and draws predicted P (blue) and S (orange) wave fronts as expanding circles.
@@ -56,7 +57,9 @@ time axis. Add them from its list or with **Add to side panel** in a station's w
 currently streamed can be shown; raise the radius or station count to offer more.
 
 Each station in the panel can show a waveform or a spectrogram (or switch them all at once). Panel
-spectrograms fit their colors to each station and use the station window's palette.
+spectrograms use the levels and palette set in that station's window (**Open** on the station). A station
+you have not adjusted fits its colors to its data; after you adjust it the range stays fixed, and **Auto**
+fits it again.
 
 The circles follow your computer's clock and a travel time model, while traces arrive a little later, so
 keep the clock synchronised.

@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QComboBox, QLabel, QScrollArea, QSizePolicy, QVBox
 
 from app.processing import spectrogram_processor as sp
 from app.ui.spectrogram_view import colormap
+from app.ui.station_levels import StationLevels, auto_range
 from app.ui.station_view import StationDialog
 from app.ui.waveform_view import DEFAULT_COLOR
 from app.ui.widgets import button, row
@@ -24,9 +25,10 @@ class StationTile(QWidget):
     remove_requested = Signal(str)
     mode_changed = Signal(str)
 
-    def __init__(self, key: str, settings, mode: str = "waveform", parent=None):
+    def __init__(self, key: str, settings, levels: StationLevels, mode: str = "waveform", parent=None):
         super().__init__(parent)
-        self.key, self.settings = key, settings
+        self.key, self.settings, self.levels = key, settings, levels
+        self.db_range: tuple[float, float] | None = None
         self.choice = QComboBox()
         for text, value in MODES:
             self.choice.addItem(text, value)
@@ -108,14 +110,17 @@ class StationTile(QWidget):
         cfg = self.settings.section("spectrogram")
         spec = sp.compute(segments, t0, t1, fft_size=cfg["fft_size"], overlap=cfg["overlap"],
                           window=cfg["window"], max_columns=400) if segments else None
-        finite = spec.db[np.isfinite(spec.db)] if spec is not None else np.empty(0)
-        if not finite.size:
+        fitted = auto_range(spec.db) if spec is not None else None
+        if fitted is None:
             self.image.clear()
             return
-        # stations differ widely in level, so each one gets its own color range
-        low, high = np.percentile(finite, (5, 99.5))
-        scaled = np.nan_to_num((spec.db - low) / max(high - low, 10.0), nan=-1.0)
-        colors = colormap(cfg["station_palette"], cfg["custom_palette"]).getLookupTable(0.0, 1.0, 256, alpha=True)
+        # stations differ widely in level, so each one has its own range, set in its window
+        own = self.levels.values()
+        low, high = fitted if own["db_min"] is None else (own["db_min"], own["db_max"])
+        low, high = low - own["sensitivity_db"], max(high, low + 1) - own["sensitivity_db"]
+        self.db_range = (low, high)
+        scaled = np.nan_to_num((spec.db - low) / (high - low), nan=-1.0)
+        colors = colormap(own["palette"], cfg["custom_palette"]).getLookupTable(0.0, 1.0, 256, alpha=True)
         rgba = colors[np.clip(scaled * 255, 0, 255).astype(np.uint8)]
         rgba[..., 3] = np.where(np.isnan(spec.db), 0, 255)          # gaps stay empty
         self.image.setImage(rgba, autoLevels=False, levels=None, lut=None)
@@ -174,7 +179,9 @@ class WatchPanel(QWidget):
 
     def _create(self, key: str) -> None:
         spectrograms = self.controller.repos.preferences.get(SPECTROGRAMS, [])
-        tile = StationTile(key, self.controller.settings, "spectrogram" if key in spectrograms else "waveform")
+        levels = StationLevels(self.controller.repos.preferences, self.controller.settings, key)
+        tile = StationTile(key, self.controller.settings, levels,
+                           "spectrogram" if key in spectrograms else "waveform")
         tile.mode_changed.connect(self._mode_changed)
         tile.plot.setBackground(self.controller.settings.get("waveform", "background"))
         tile.open_requested.connect(self.open_station)
