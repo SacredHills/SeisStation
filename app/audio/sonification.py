@@ -4,6 +4,8 @@ This is NOT a microphone recording of an earthquake.
 
 * Time compression ``speed``: the data are played ``speed`` times faster, which
   also raises every frequency by that factor.
+* ``playback_rate``: playing the samples at fewer per second than the output
+  rate slows the sound and lowers its pitch by the same factor.
 * ``pitch``: additional frequency factor applied without changing the duration
   (phase vocoder).
 The result is peak-normalised, then multiplied by ``gain`` and clipped. The
@@ -72,17 +74,25 @@ def assemble(segments) -> tuple[np.ndarray, float, float]:
     return out, rate, start
 
 
+def slow_factor(playback_rate: str | float, out_rate: int) -> float:
+    """How many times slower a playback sample rate sounds ("normal" = 1; never faster)."""
+    if playback_rate == "normal":
+        return 1.0
+    return max(1.0, out_rate / float(playback_rate))
+
+
 def sonify(segments, speed: float = 100.0, pitch: float = 1.0, gain: float = 1.0,
-           out_rate: int = 44100) -> np.ndarray:
+           out_rate: int = 44100, slow: float = 1.0) -> np.ndarray:
     data, rate, _ = assemble(segments)
-    if len(data) / rate / speed > MAX_OUTPUT_SECONDS:
-        raise ValueError("audio would exceed 20 minutes; increase time compression")
+    if len(data) / rate / speed * slow > MAX_OUTPUT_SECONDS:
+        raise ValueError("audio would exceed 20 minutes; increase time compression or the playback rate")
     if len(data) < 4:
         raise ValueError("selection too short")
     if len(data) > 30:
         sos = signal.butter(2, min(0.1, rate / 10), "highpass", fs=rate, output="sos")
         data = signal.sosfiltfilt(sos, data)
-    audio = resample_ratio(data, out_rate / (rate * speed))
+    # stretched here, so the sound device always receives its normal output rate
+    audio = resample_ratio(data, out_rate * slow / (rate * speed))
     if abs(pitch - 1.0) > 1e-3:
         length = len(audio)
         audio = resample_ratio(phase_vocoder(audio, pitch), 1.0 / pitch)[:length]

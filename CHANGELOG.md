@@ -37,3 +37,8 @@ sonification, USGS catalogue, maps and tentative matching, settings, Windows and
   of recreated on every redraw. The red marker no longer has a "trigger" caption.
 * Fixed the band-pass filtered waveform waving at its newest edge: the display now uses a filter that
   only looks backwards, so drawn samples stay put (peaks appear slightly later than in the raw trace).
+* The latest earthquake is shown in large text in the top bar, replacing the Digital and Mechanical Drum
+  buttons (the left menu switches views).
+* The newest earthquake on the map and in the list blinks.
+* The estimated and reported wave circles move smoothly (20 times a second).
+* Audio playback has a Playback sample rate setting to slow the sound down.

@@ -242,6 +242,8 @@ SCHEMA: dict[str, tuple[str, tuple[Field, ...]]] = {
         _f("gain", "Audio gain", 1.0, lo=0, hi=20),
         _f("loop", "Loop playback", False),
         _f("sample_rate", "Output sample rate (Hz)", 44100, kind="choice", choices=(22050, 44100, 48000)),
+        _f("playback_rate", "Playback sample rate (lower is slower)", "normal", kind="choice",
+           choices=("normal", "32000", "22050", "16000", "11025", "8000", "5512", "4000")),
     )),
     "storage": ("Storage", (
         _f("recordings_dir", "Recordings folder (blank = default)", "", kind="path"),

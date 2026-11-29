@@ -12,10 +12,13 @@
 
 Shows the page, connection state (Connected, Connecting, Disconnected, Reconnecting, Data unavailable,
 Data quality warning — hover for the reason), acquisition method, station, recording and alert state and
-UTC time. *Digital* / *Mechanical Drum* switch views. Switching never interrupts acquisition, detection or
-recording.
+UTC time.
 
-**☰** at the top left (or Ctrl+B) hides or shows the left menu.
+The large text in the middle is the **latest earthquake** in the USGS data, anywhere in the world: magnitude
+and place, then its age, UTC time, depth and distance from your station. It ignores the map filters.
+
+The menu on the left switches views; switching never interrupts acquisition, detection or recording.
+**☰** at the top left (or Ctrl+B) hides or shows that menu.
 
 ## Digital Seismograph
 
@@ -34,7 +37,8 @@ recording.
   click a marker for details. Automatic zoom pauses for a while after you move the map. Marker size shows
   magnitude, colour shows depth. State, county, lake and river outlines and place names appear as you zoom
   in (offline, from Natural Earth). The **Recent earthquakes** list under the map shows the newest first:
-  click to show one on the map, double-click for details.
+  click to show one on the map, double-click for details. The newest earthquake shown **blinks** with a yellow
+  ring on the map and a highlight in the list.
   Click it again, press **Unselect** or Esc to let it go. Online tiles are optional (Settings → Map); respect the provider's policy.
 
 The app asks USGS every minute for all earthquakes of the past day (**Check now** asks at once). The line
@@ -125,7 +129,10 @@ Alerts are not delivered while the computer sleeps or the application is not run
 
 See [recording and export](SAC_EXPORT.md). The **Audio Playback** page turns recorded ground motion into
 sound by time compression (100× turns 10 minutes into 6 seconds), with optional pitch, gain and loop, and
-exports WAV. It is not a microphone recording.
+exports WAV. To **slow it down**, pick a lower **Playback sample rate**: against the 44100 Hz output, 22050 is
+2× slower and one octave lower, 11025 is 4× slower. *normal* plays at the output rate, and a choice above
+the output rate counts as normal. The WAV export is slowed the same way. Very deep results may be inaudible on
+small speakers; raise the time compression or pitch factor if so. It is not a microphone recording.
 
 ## Settings
 

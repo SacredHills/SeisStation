@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QComboBox, QFileDialog, QFormLayout, QLabel, QSlid
 
 from app.app_config import SCHEMA
 from app.audio.audio_player import AudioPlayer
-from app.audio.sonification import sonify
+from app.audio.sonification import slow_factor, sonify
 from app.audio.wav_exporter import write_wav
 from app.processing.resampling import minmax_envelope
 from app.recording.sac_importer import load_files
@@ -110,10 +110,11 @@ class AudioPage(QWidget):
         chosen = [s for s in self.segments if s.nslc == channel]
         cfg = self.settings.section("audio")
         generation = self._generation
+        slow = slow_factor(cfg["playback_rate"], cfg["sample_rate"])
         self.info.setText("Generating audio…")
 
         def work():
-            return sonify(chosen, cfg["speed"], cfg["pitch"], cfg["gain"], cfg["sample_rate"])
+            return sonify(chosen, cfg["speed"], cfg["pitch"], cfg["gain"], cfg["sample_rate"], slow)
 
         def done(samples, problem):
             if generation != self._generation:
@@ -127,7 +128,10 @@ class AudioPage(QWidget):
             self.player.loop = cfg["loop"]
             times = np.arange(len(samples)) / self.rate
             self.curve.setData(*minmax_envelope(times, samples, 3000))
-            self.info.setText(f"{self.player.duration:.2f} s of audio at {cfg['speed']:g}× time compression")
+            text = f"{self.player.duration:.2f} s of audio at {cfg['speed']:g}× time compression"
+            if slow > 1:
+                text += f", then {slow:.3g}× slower and lower ({cfg['playback_rate']} samples/s)"
+            self.info.setText(text)
             if then:
                 then()
 

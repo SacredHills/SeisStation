@@ -16,6 +16,7 @@ QToolTip {{ background: {PANEL}; color: {TEXT}; border: 1px solid {BORDER}; }}
 #header QLabel {{ background: transparent; }}
 #title {{ font-size: {font_size + 5}pt; font-weight: 700; letter-spacing: 3px; }}
 #dim {{ color: {DIM}; }}
+#latest {{ font-size: {font_size + 11}pt; font-weight: 700; color: #fde047; }}
 QCheckBox::indicator {{ width: 14px; height: 14px; border: 1px solid #6b7690; border-radius: 3px; background: {FIELD}; }}
 QCheckBox::indicator:checked {{ background: {accent}; border-color: #cfe0ff; }}
 QGroupBox {{ border: 1px solid {BORDER}; border-radius: 6px; margin-top: 14px; padding: 8px; }}

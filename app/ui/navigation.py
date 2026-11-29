@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QListWidget, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QVBoxLayout, QWidget
 
 from app.acquisition.source import State
 from app.ui import theme
+from app.ui.latest_quake import LatestQuake, newest_quake
 from app.ui.widgets import button
 from app.utilities.time_utils import iso
 
@@ -28,8 +29,6 @@ class Sidebar(QListWidget):
 
 
 class Header(QWidget):
-    mode_chosen = Signal(int)
-
     def __init__(self, connect, record, acknowledge, parent=None):
         super().__init__(parent)
         self.setObjectName("header")
@@ -42,13 +41,7 @@ class Header(QWidget):
         title.setObjectName("title")
         self.mode = QLabel()
         self.mode.setObjectName("dim")
-        self.digital = button("Digital", lambda: None)
-        self.drum = button("Mechanical Drum", lambda: None)
-        self.group = QButtonGroup(self)
-        for index, widget in enumerate((self.digital, self.drum)):
-            widget.setCheckable(True)
-            widget.clicked.connect(lambda _=False, i=index: self.mode_chosen.emit(i))
-            self.group.addButton(widget)
+        self.latest = LatestQuake()
         self.connection = QLabel()
         self.method = QLabel()
         self.station = QLabel()
@@ -67,10 +60,7 @@ class Header(QWidget):
         top.addWidget(title)
         top.addSpacing(12)
         top.addWidget(self.mode)
-        top.addStretch(1)
-        top.addWidget(self.digital)
-        top.addWidget(self.drum)
-        top.addStretch(1)
+        top.addWidget(self.latest, 1)
         top.addWidget(self.watch_button)
         top.addWidget(self.record_button)
         top.addWidget(self.connect_button)
@@ -91,12 +81,11 @@ class Header(QWidget):
 
     def show_page(self, index: int) -> None:
         self.mode.setText(PAGES[index])
-        self.group.setExclusive(False)
-        self.digital.setChecked(index == 0)
-        self.drum.setChecked(index == 1)
-        self.group.setExclusive(True)
 
     def update_status(self, controller) -> None:
+        # a few spare rows, because the newest entries can be blasts or other non-earthquakes
+        self.latest.show_event(newest_quake(controller.repos.usgs.search(limit=50)), controller.station(),
+                               time.time(), controller.usgs.status)
         status = controller.acquisition.status()
         state = status["state"]
         text = state.value if isinstance(state, State) else str(state)

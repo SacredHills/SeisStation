@@ -129,6 +129,10 @@ function init(config, basemap, detail) {
       map.addLayer({ id: "selected", type: "circle", source: "events", filter: ["==", ["get", "id"], ""],
                      paint: { "circle-radius": ["+", ["get", "radius"], 5], "circle-color": "rgba(0,0,0,0)",
                               "circle-stroke-width": 3, "circle-stroke-color": "#ffffff" } });
+      map.addLayer({ id: "newest", type: "circle", source: "events", filter: ["==", ["get", "newest"], true],
+                     layout: { visibility: "none" },
+                     paint: { "circle-radius": ["+", ["get", "radius"], 7], "circle-color": "#fde047",
+                              "circle-opacity": 0.43, "circle-stroke-width": 3, "circle-stroke-color": "#fde047" } });
       addTriangle("home", "#2f6fed", "#ffffff", 3);
       map.addLayer({ id: "station", type: "symbol", source: "station",
                      layout: { "icon-image": "home", "icon-size": 1.4,
@@ -184,11 +188,11 @@ function setData(events, station, circle, selected) {
   map.getSource("circle").setData(circle);
   map.setFilter("selected", ["==", ["get", "id"], selected || ""]);
 }
-function setNetwork(stations, waves) {
-  if (!ready) return;
-  map.getSource("others").setData(stations);
-  map.getSource("waves").setData(waves);
+function setBlink(on) {
+  if (ready) map.setLayoutProperty("newest", "visibility", on ? "visible" : "none");
 }
+function setStations(stations) { if (ready) map.getSource("others").setData(stations); }
+function setWaves(waves) { if (ready) map.getSource("waves").setData(waves); }
 function fit(w, s, e, n) { if (ready) map.fitBounds([[w, s], [e, n]], { padding: 30, maxZoom: 9, duration: 600 }); }
 tell("page");
 </script>

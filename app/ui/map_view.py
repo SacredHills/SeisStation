@@ -10,7 +10,8 @@ import time
 import shiboken6
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (
-    QColor, QFont, QFontMetricsF, QKeySequence, QPainter, QPainterPath, QPen, QPolygonF, QShortcut,
+    QBrush, QColor, QFont, QFontMetricsF, QKeySequence, QPainter, QPainterPath, QPen, QPixmap, QPolygonF,
+    QShortcut,
 )
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QLabel, QSplitter, QStackedLayout, QTabBar,
                                QVBoxLayout, QWidget)
@@ -23,6 +24,7 @@ from app.integrations.map_provider import (FAULTS_ATTRIBUTION, basemap_path, det
 from app.network.associator import wave_radius_km
 from app.network.monitor import ESTIMATE_LIFETIME
 from app.ui.event_details import UsgsEventDialog
+from app.ui.latest_quake import newest_quake
 from app.ui.station_view import StationDialog
 from app.ui.widgets import FlowLayout, SettingEditor, SortItem, Table, button, row
 from app.utilities.platform_utils import asset_path, data_dir
@@ -42,6 +44,8 @@ def web_engine_blocked() -> str:
 
 
 FAULT_COLOR = "#d16fb5"
+NEWEST_COLOR = "#fde047"          # the blinking ring around the newest earthquake
+NEWEST_ROW = "#713f12"
 
 
 def outline_path(geometry: dict) -> QPainterPath:
@@ -81,6 +85,9 @@ class BasicMap(QWidget):
         self.scale = 2.0                       # pixels per degree
         self.events, self.station, self.circle, self.selected_id = [], None, [], ""
         self.stations, self.waves = [], []
+        self.blink_on = False                  # whether the newest earthquake is lit
+        self._cache = QPixmap()
+        self._background_key = None
         self.show_faults = False
         self._faults: list | None = None       # (path, bounds), loaded when first shown
         self._drag = None
@@ -174,8 +181,12 @@ class BasicMap(QWidget):
         self.selected_id = selected
         self.update()
 
-    def set_network(self, stations: dict, waves: dict) -> None:
-        self.stations, self.waves = stations["features"], waves["features"]
+    def set_stations(self, stations: dict) -> None:
+        self.stations = stations["features"]
+        self.update()
+
+    def set_waves(self, waves: dict) -> None:
+        self.waves = waves["features"]
         self.update()
 
     def fit(self, west, south, east, north) -> None:
@@ -188,8 +199,25 @@ class BasicMap(QWidget):
         return QPointF(self.width() / 2 + dx * self.scale,
                        self.height() / 2 - (lat - self.centre[1]) * self.scale)
 
-    def paintEvent(self, _):
-        painter = QPainter(self)
+    def _background(self) -> QPixmap:
+        """Land, outlines, faults and names, redrawn only when the view of them changes.
+
+        Moving wave circles repaint many times a second, too often to redraw all of this.
+        """
+        ratio = self.devicePixelRatioF()
+        key = (self.width(), self.height(), ratio, tuple(self.centre), self.scale,
+               self.show_faults, tuple(map(tuple, self.circle)))
+        if key != self._background_key:
+            self._background_key = key
+            self._cache = QPixmap(max(1, round(self.width() * ratio)), max(1, round(self.height() * ratio)))
+            self._cache.setDevicePixelRatio(ratio)
+            painter = QPainter(self._cache)
+            painter.setFont(self.font())
+            self._draw_background(painter)
+            painter.end()
+        return self._cache
+
+    def _draw_background(self, painter) -> None:
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.fillRect(self.rect(), QColor("#0b1220"))
         pen = QPen(QColor("#46556f"), 0)
@@ -223,6 +251,12 @@ class BasicMap(QWidget):
         if self.circle:
             painter.setPen(QPen(QColor("#7c6cf2"), 1.5, Qt.PenStyle.DashLine))
             painter.drawPolyline([self.project(*c) for c in self.circle])
+
+    def paintEvent(self, _):
+        background = self._background()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.drawPixmap(0, 0, background)
         self._draw_waves(painter)
         for feature in self.stations:
             point = self.project(*feature["geometry"]["coordinates"])
@@ -238,6 +272,13 @@ class BasicMap(QWidget):
             painter.setBrush(color)
             painter.setPen(QPen(QColor("white"), 3 if p["id"] == self.selected_id else 0.8))
             painter.drawEllipse(point, p["radius"], p["radius"])
+        if self.blink_on:
+            for feature in self.events:
+                if feature["properties"].get("newest"):
+                    painter.setBrush(QColor(253, 224, 71, 110))
+                    painter.setPen(QPen(QColor(NEWEST_COLOR), 3))
+                    radius = feature["properties"]["radius"] + 7
+                    painter.drawEllipse(self.project(*feature["geometry"]["coordinates"]), radius, radius)
         if self.station:
             painter.setBrush(QColor("#2f6fed"))
             painter.setPen(QPen(QColor("white"), 3))
@@ -246,6 +287,11 @@ class BasicMap(QWidget):
         credit = self.attribution + (f" · {FAULTS_ATTRIBUTION}" if self.show_faults and self._faults else "")
         painter.drawText(QRectF(8, 0, self.width() - 16, self.height() - 6),
                          Qt.AlignmentFlag.AlignBottom | Qt.TextFlag.TextWordWrap, credit)
+
+    def set_blink(self, on: bool) -> None:
+        if on != self.blink_on:
+            self.blink_on = on
+            self.update()
 
     def _draw_waves(self, painter) -> None:
         for feature in self.waves:
@@ -433,13 +479,20 @@ class WebMap(QWidget):
         self._queue("data", f"setData({json.dumps(events)},{json.dumps(station)},{json.dumps(circle)},"
                             f"{json.dumps(selected)});")
 
-    def set_network(self, stations: dict, waves: dict) -> None:
-        self._queue("network", f"setNetwork({json.dumps(stations)},{json.dumps(waves)});")
+    def set_blink(self, on: bool) -> None:
+        self._queue("blink", f"setBlink({json.dumps(on)});")
+
+    def set_stations(self, stations: dict) -> None:
+        self._queue("stations", f"setStations({json.dumps(stations)});")
+
+    def set_waves(self, waves: dict) -> None:
+        self._queue("waves", f"setWaves({json.dumps(waves)});")
 
     def fit(self, west, south, east, north) -> None:
         self._queue("fit", f"fit({west},{south},{east},{north});")
 
 
+WAVE_FRAME_MS = 50                # how often the wave circles move (20 times a second)
 NOTICE_SECONDS = 120              # how long "Possible earthquake" stays above the map
 CIRCLE_MAGNITUDE = 2.5            # reports at least this big, or near the station, get wave circles
 
@@ -456,6 +509,8 @@ class MapView(QWidget):
         self.zoom = map_data.AutoZoom()
         self.selected_event = None
         self.events: list = []
+        self.newest_id = ""
+        self.blink_on = False
         self._data_key = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
@@ -513,6 +568,11 @@ class MapView(QWidget):
         self.add_to_panel = None            # set by the main window
         self.station_dialog = None
         self.animation = QTimer(self, interval=500, timeout=self.refresh_network)
+        self.blinker = QTimer(self, interval=600, timeout=self.blink)
+        self.mover = QTimer(self, interval=WAVE_FRAME_MS, timeout=self.move_waves)
+        self.mover.setTimerType(Qt.TimerType.PreciseTimer)
+        self._sources: list = []             # what the circles grow from, looked up twice a second
+        self._waves_drawn = False
         self.stack = QStackedLayout()
         holder = QWidget()
         holder.setLayout(self.stack)
@@ -574,10 +634,30 @@ class MapView(QWidget):
     def showEvent(self, event):
         super().showEvent(event)
         self.animation.start()
+        self.blinker.start()
+        self.mover.start()
 
     def hideEvent(self, event):
         super().hideEvent(event)
         self.animation.stop()
+        self.blinker.stop()
+        self.mover.stop()
+
+    def blink(self) -> None:
+        """Light or darken the newest earthquake, on the map and in the list."""
+        self.blink_on = not self.blink_on
+        if self.map is not None:
+            self.map.set_blink(self.blink_on)
+        self._paint_newest()
+
+    def _paint_newest(self) -> None:
+        lit = QBrush(QColor(NEWEST_ROW))
+        for r in range(self.recent.rowCount()):
+            wanted = lit if self.blink_on and self._row_id(r) == self.newest_id else QBrush()
+            for column in range(self.recent.columnCount()):
+                item = self.recent.item(r, column)
+                if item.background() != wanted:
+                    item.setBackground(wanted)
 
     def wave_sources(self, now: float) -> list:
         sources = [(e.latitude, e.longitude, e.origin, "estimate")
@@ -599,11 +679,10 @@ class MapView(QWidget):
             box.blockSignals(False)
         monitor = self.controller.network
         now = time.time()
-        sources = self.wave_sources(now) if self.settings.get("network", "show_waves") else []
-        waves = map_data.wave_geojson(sources, now, wave_radius_km) if sources else {
-            "type": "FeatureCollection", "features": []}
+        self._sources = self.wave_sources(now) if self.settings.get("network", "show_waves") else []
         if self.map is not None:
-            self.map.set_network(map_data.station_geojson(monitor.station_states()), waves)
+            self.map.set_stations(map_data.station_geojson(monitor.station_states()))
+        waves = self.move_waves(now)
         lines = []
         if self.settings.get("network", "enabled"):
             lines.append(monitor.status)
@@ -621,6 +700,16 @@ class MapView(QWidget):
             self.network_status.setText(text)
         self.network_status.setVisible(bool(text))
 
+    def move_waves(self, now: float | None = None) -> dict:
+        """Draw the wave fronts where they are at this instant."""
+        now = time.time() if now is None else now
+        waves = map_data.wave_geojson(self._sources, now, wave_radius_km)
+        drawn = bool(waves["features"])
+        if self.map is not None and (drawn or self._waves_drawn):     # idle when there is nothing to move
+            self.map.set_waves(waves)
+            self._waves_drawn = drawn
+        return waves
+
     def show_station(self, key: str) -> None:
         station = next((s for s, _, _ in self.controller.network.station_states() if s.key == key), None)
         if station:
@@ -631,6 +720,8 @@ class MapView(QWidget):
 
     def dispose(self) -> None:
         self.animation.stop()
+        self.blinker.stop()
+        self.mover.stop()
         if isinstance(self.map, WebMap):
             self.map.dispose()
 
@@ -656,6 +747,7 @@ class MapView(QWidget):
         widget.interacted.connect(self.zoom.interacted)
         self.stack.addWidget(widget)
         self.stack.setCurrentWidget(widget)
+        self._waves_drawn = False
         self.zoom.reset()
         self.refresh(True)
         self.refresh_network()
@@ -787,6 +879,8 @@ class MapView(QWidget):
         self.region.setEnabled(self.view == "world")
         if force or self._data_key is None:
             self.events = self.filtered_events()
+            newest = newest_quake(self.events)
+            self.newest_id = newest.id if newest else ""
             self._data_key = True
             empty = {"type": "FeatureCollection", "features": []}
             marker, circle = empty, empty
@@ -796,9 +890,10 @@ class MapView(QWidget):
                     "geometry": {"type": "Point", "coordinates": [station.longitude, station.latitude]}}]}
                 if self.view == "local":
                     circle = map_data.radius_circle(station.latitude, station.longitude, radius)
-            self.map.set_data(map_data.events_geojson(self.events, station), marker, circle,
+            self.map.set_data(map_data.events_geojson(self.events, station, self.newest_id), marker, circle,
                               self.selected_event.id if self.selected_event else "")
             self._fill_recent(station)
+            self._paint_newest()
         self._show_status(station)
         move = self.zoom.next_view(self.settings.get("map", "auto_zoom"), self.view, self.events, station,
                                    self.selected_event, radius)

@@ -3,6 +3,7 @@ import time
 
 import numpy as np
 import pytest
+from PySide6.QtCore import Qt
 
 from app.app_config import SCHEMA
 from app.app_controller import AppController
@@ -233,7 +234,7 @@ def test_left_menu_folds_away(qapp, window):
     window.header.menu_button.click()
     assert pump(qapp, 5, lambda: window.sidebar.isHidden() and window.stack.width() > wide)
     assert window.controller.repos.preferences.get("ui.menu", "shown") == "hidden"
-    window.header.drum.click()                       # the main views stay reachable
+    window.sidebar.setCurrentRow(1)                  # the main views stay reachable
     assert window.stack.currentWidget() is window.drum
     window.controller.notifications._raise("local", "t", "m", "1", 0)
     window.update_status()
@@ -518,3 +519,55 @@ def test_live_stations_on_map_and_waveform_window(qapp, window):
     assert watch.isHidden() and not watch.timer.isActive() and not window.header.watch_button.isChecked()
     panel.open_settings()
     assert window.sidebar.currentRow() == 5
+
+
+def test_latest_quake_is_in_the_header_and_blinks(qapp, window):
+    from app.models.usgs_event import UsgsEvent
+    from app.ui.map_view import NEWEST_ROW
+
+    controller, quake_map = window.controller, window.digital.map
+    now = time.time()
+    controller.repos.usgs.upsert([
+        UsgsEvent("old", now - 3600, 34.0, -117.0, 5.0, 4.0, place="Older place"),
+        UsgsEvent("new", now - 120, 35.0, -118.0, 8.0, 1.2, place="Newer place"),
+        UsgsEvent("blast", now - 60, 36.0, -119.0, 0.0, 1.5, place="Quarry", event_type="quarry blast")])
+    window.update_status()
+    assert window.header.latest.headline.text() == "M 1.2  ·  Newer place"
+    assert "2 min ago" in window.header.latest.details.text()
+    assert pump(qapp, 3, lambda: quake_map.map is not None)
+    quake_map.refresh(True)
+    assert quake_map.newest_id == "new"
+
+    def lit():
+        table = quake_map.recent
+        return [quake_map._row_id(r) for r in range(table.rowCount())
+                if table.item(r, 0).background().color().name() == NEWEST_ROW
+                and table.item(r, 0).background().style() != Qt.BrushStyle.NoBrush]
+
+    quake_map.blinker.stop()
+    quake_map.blink_on = False
+    quake_map.blink()
+    assert lit() == ["new"] and quake_map.map.blink_on
+    quake_map.blink()
+    assert lit() == [] and not quake_map.map.blink_on
+
+
+def test_wave_circles_move_between_status_updates(qapp, window):
+    quake_map = window.digital.map
+    assert pump(qapp, 3, lambda: quake_map.map is not None)
+    assert quake_map.mover.interval() <= 50
+    now = time.time()
+    quake_map._sources = [(35.0, -118.0, now - 30, "usgs")]
+
+    def radius(at):
+        quake_map.move_waves(at)
+        return max(f["properties"].get("radius_km", 0) for f in quake_map.map.waves)
+
+    first, second = radius(now), radius(now + 0.05)
+    assert 0 < second - first < 1.0                    # a small step every frame
+    background = quake_map.map._background().cacheKey()
+    radius(now + 0.1)
+    assert quake_map.map._background().cacheKey() == background        # the land is not redrawn
+    quake_map._sources = []
+    quake_map.move_waves(now)
+    assert quake_map.map.waves == []

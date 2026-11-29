@@ -32,14 +32,14 @@ def summary(event, station=None) -> str:
     return text
 
 
-def events_geojson(events, station=None) -> dict:
+def events_geojson(events, station=None, newest: str = "") -> dict:
     features = []
     for event in sorted(events, key=lambda e: e.magnitude or 0, reverse=True):
         features.append({"type": "Feature",
                          "geometry": {"type": "Point", "coordinates": [event.longitude, event.latitude]},
                          "properties": {"id": event.id, "time": event.time, "color": depth_color(event.depth_km),
                                         "radius": marker_radius(event.magnitude),
-                                        "summary": summary(event, station)}})
+                                        "summary": summary(event, station), "newest": event.id == newest}})
     return {"type": "FeatureCollection", "features": features}
 
 

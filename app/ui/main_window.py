@@ -156,7 +156,6 @@ class MainWindow(QMainWindow):
         self.actions_.status.connect(lambda text: self.statusBar().showMessage(text, 4000))
 
         self.sidebar.currentRowChanged.connect(self.show_page)
-        self.header.mode_chosen.connect(self.sidebar.setCurrentRow)
         self.header.menu_button.toggled.connect(self.show_menu)
         QShortcut(QKeySequence("Ctrl+B"), self, activated=self.header.menu_button.toggle)
         self.header.watch_button.toggled.connect(self.show_watch)

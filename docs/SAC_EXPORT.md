@@ -40,6 +40,13 @@ own SAC file (`EHZ.sac`, `EHZ_02.sac`). Existing files are not overwritten.
 SAC stores 32-bit floats; 24-bit counts are represented exactly. Check headers with
 **Inspect SAC headers**.
 
+## Opening a SAC file as raw audio
+
+For audio programs that only import raw data: **32-bit float, little-endian, mono, skip 632 bytes**. The file
+holds one sample per recorded sample (usually 100 per second), so the import sample rate sets the speed
+(8000 Hz is 80× faster). Values are raw counts, not −1 to 1: remove the DC offset and normalise. If the
+program clips on import, export a WAV from the Audio Playback page instead.
+
 ## Importing
 
 **Import files…** lists SAC or miniSEED files (they stay where they are; removing them from the list does not

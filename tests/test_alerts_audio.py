@@ -4,7 +4,7 @@ from datetime import datetime
 import numpy as np
 import pytest
 
-from app.audio.sonification import sonify
+from app.audio.sonification import slow_factor, sonify
 from app.audio.wav_exporter import write_wav
 from app.models.seismic_event import SeismicEvent
 from app.models.station import Station
@@ -121,6 +121,17 @@ def test_time_compression_and_pitch(tmp_path):
     with wave.open(str(path)) as handle:
         assert (handle.getframerate(), handle.getnchannels(), handle.getsampwidth()) == (22050, 1, 2)
         assert handle.getnframes() == len(audio)
+
+
+def test_lower_playback_rate_is_slower_and_lower():
+    seg = segment(data=tone())
+    assert slow_factor("normal", 44100) == 1.0 and slow_factor("11025", 44100) == 4.0
+    assert slow_factor("32000", 22050) == 1.0                      # never faster than normal
+    normal = sonify([seg], speed=100, out_rate=22050)
+    slower = sonify([seg], speed=100, out_rate=22050, slow=slow_factor("11025", 22050))
+    assert len(slower) == pytest.approx(2 * len(normal), rel=0.01)
+    assert dominant(slower, 22050) == pytest.approx(dominant(normal, 22050) / 2, rel=0.02)
+    assert np.array_equal(seg.data, tone())
 
 
 def test_gaps_are_silence_and_bad_input_rejected():
