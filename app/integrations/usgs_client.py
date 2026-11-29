@@ -1,6 +1,7 @@
 """USGS feed and FDSN event API access. Nothing is invented: missing values stay missing."""
 from __future__ import annotations
 
+import http.client
 import json
 import logging
 import math
@@ -93,7 +94,7 @@ class UsgsClient:
             raise UsgsError(f"USGS returned HTTP {exc.code}") from exc
         except TimeoutError as exc:
             raise UsgsError("USGS request timed out") from exc
-        except (urllib.error.URLError, OSError) as exc:
+        except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
             raise UsgsError(f"cannot reach USGS: {getattr(exc, 'reason', exc)}") from exc
         if len(body) > MAX_BYTES:
             raise UsgsError("response too large; narrow the query")

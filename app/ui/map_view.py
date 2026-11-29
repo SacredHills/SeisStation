@@ -386,6 +386,9 @@ class WebMap(QWidget):
         self._queue("fit", f"fit({west},{south},{east},{north});")
 
 
+CIRCLE_MAGNITUDE = 2.5            # reports at least this big, or near the station, get wave circles
+
+
 class MapView(QWidget):
     """Local and worldwide maps with filters and automatic zoom."""
     PERIODS = (("Last 24 hours", 86400), ("Last 7 days", 7 * 86400), ("Last 30 days", 30 * 86400),
@@ -463,7 +466,10 @@ class MapView(QWidget):
         self.recent.sortByColumn(0, Qt.SortOrder.DescendingOrder)
         self.recent.cellClicked.connect(lambda r, _: self.focus_event(self._row_id(r)))
         self.recent.cellDoubleClicked.connect(lambda r, _: self.select(self._row_id(r)))
-        recent_layout.addWidget(heading)
+        check = button("Check now", self.controller.usgs.refresh, tip="Ask USGS for new earthquakes now")
+        top = row(heading, check, stretch=False)
+        top.setStretch(0, 1)
+        recent_layout.addLayout(top)
         recent_layout.addWidget(self.recent, 1)
         self.splitter = QSplitter(Qt.Orientation.Vertical)
         self.splitter.addWidget(holder)
@@ -512,9 +518,14 @@ class MapView(QWidget):
     def wave_sources(self, now: float) -> list:
         sources = [(e.latitude, e.longitude, e.origin, "estimate")
                    for e in self.controller.network.current_estimates()]
-        for e in self.controller.repos.usgs.search(start=now - ESTIMATE_LIFETIME, limit=10):
-            sources.append((e.latitude, e.longitude, e.time, "usgs"))
-        return sources
+        station = self.controller.station()
+        near = self.settings.get("network", "radius_km")
+        reports = [e for e in self.controller.repos.usgs.search(start=now - ESTIMATE_LIFETIME, limit=100)
+                   # small distant events would fill the map with circles nobody can record
+                   if (e.magnitude or 0) >= CIRCLE_MAGNITUDE
+                   or (station.has_coordinates and haversine_km(station.latitude, station.longitude,
+                                                                e.latitude, e.longitude) <= near)]
+        return sources + [(e.latitude, e.longitude, e.time, "usgs") for e in reports[:10]]
 
     def refresh_network(self) -> None:
         """Update station markers and move the wave fronts."""
@@ -666,6 +677,21 @@ class MapView(QWidget):
                                                         e.latitude, e.longitude) <= radius]
         return events
 
+    def _show_status(self, station) -> None:
+        """Kept current on every tick, so a failed update is visible."""
+        where = ""
+        if self.view == "local" and station.has_coordinates:
+            where = f" within {self.settings.get('map', 'local_radius_km'):,.0f} km"
+        text = self.notice + f"{len(self.events)} events shown{where}. "
+        if self.settings.get("usgs", "enabled"):
+            text += self.controller.usgs.status
+        else:
+            text += "Automatic USGS updates are turned off in Settings → USGS."
+        if self.view == "local" and not station.has_coordinates:
+            text = "Set the station latitude and longitude in Settings → Station to use the local map. " + text
+        if text != self.status.text():
+            self.status.setText(text)
+
     def refresh(self, force: bool = False) -> None:
         self._show_filters()
         if self.map is None:
@@ -687,11 +713,8 @@ class MapView(QWidget):
                     circle = map_data.radius_circle(station.latitude, station.longitude, radius)
             self.map.set_data(map_data.events_geojson(self.events, station), marker, circle,
                               self.selected_event.id if self.selected_event else "")
-            text = self.notice + f"{len(self.events)} events shown. {self.controller.usgs.status}"
-            if self.view == "local" and not station.has_coordinates:
-                text = "Set the station latitude and longitude in Settings → Station to use the local map. " + text
-            self.status.setText(text)
             self._fill_recent(station)
+        self._show_status(station)
         move = self.zoom.next_view(self.settings.get("map", "auto_zoom"), self.view, self.events, station,
                                    self.selected_event, radius)
         if move:

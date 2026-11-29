@@ -34,6 +34,10 @@ recording.
   in (offline, from Natural Earth). The **Recent earthquakes** list under the map shows the newest first:
   click to show one on the map, double-click for details. Online tiles are optional (Settings → Map); respect the provider's policy.
 
+The app asks USGS every minute for all earthquakes of the past day (**Check now** asks at once). The line
+under the map shows when it last asked, or why it failed. USGS lists an earthquake some minutes after it
+happens, so your trace shows it first. The **Local** tab only lists events within the local map radius.
+
 **Map settings** above the map shows or hides the filter, zoom and station controls.
 
 ## Live stations and wave circles
@@ -46,7 +50,8 @@ sensitivity, Auto levels and palette, separate from your own spectrogram. Other 
 
 When enough stations (5 by default) trigger in a pattern consistent with one source, the map marks a
 **possible earthquake** and draws predicted P (blue) and S (orange) wave fronts as expanding circles.
-Recent USGS reports (last 10 minutes) get solid circles; estimates are dashed.
+Recent USGS reports (last 10 minutes) get solid circles if they are magnitude 2.5 or larger, or within the
+live station radius of your station; estimates are dashed.
 
 Estimates are automatic and unconfirmed, have no magnitude, assume a 10 km depth, can miss events and can be
 wrong (for example blasts, or distant earthquakes placed nearby). Data arrive with some delay. **This is not

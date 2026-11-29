@@ -7,8 +7,13 @@ import threading
 import time
 
 from app.integrations.usgs_client import UsgsClient, UsgsError
+from app.utilities.time_utils import iso
 
 log = logging.getLogger(__name__)
+
+
+def _clock() -> str:
+    return iso(time.time())[11:19]
 
 
 class UsgsService:
@@ -65,12 +70,16 @@ class UsgsService:
                 return [], "shutting down"
             new, updated = self.repository.upsert(events)
             self.repository.delete(deleted)
-        except UsgsError as exc:
-            self.ok, self.status = False, f"USGS unavailable: {exc} (showing cached data)"
+        except Exception as exc:                       # any failure must show, not leave old text
+            if not isinstance(exc, UsgsError):
+                log.exception("USGS update failed")
+            self.ok = False
+            self.status = f"USGS unavailable at {_clock()} UTC: {exc} (showing cached data)"
             log.warning(self.status)
             return [], str(exc)
         self.ok, self.last_success = True, time.time()
-        self.status = f"USGS updated: {len(events)} events" + (f", {invalid} invalid skipped" if invalid else "")
+        self.status = (f"USGS checked {_clock()} UTC: {len(events)} events received"
+                       + (f", {invalid} invalid skipped" if invalid else ""))
         self.on_update(new, updated, from_feed)
         return events, None
 

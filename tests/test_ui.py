@@ -311,6 +311,41 @@ def test_recent_earthquake_list(qapp, window):
     assert not panel.map.grab().isNull() and panel.map.zoom_level > 3
 
 
+def test_earthquake_list_follows_updates_and_shows_failures(qapp, window):
+    import http.client
+
+    from app.models.usgs_event import UsgsEvent
+    controller = window.controller
+    controller.settings.set("station", latitude=36.0, longitude=-119.0)
+    controller.usgs.stop()                                   # drive the updates by hand
+    controller.usgs._stop.clear()
+    window.sidebar.setCurrentRow(0)
+    panel = window.digital.map
+    panel.tabs.setCurrentIndex(1)
+    assert pump(qapp, 5, lambda: panel.map is not None)
+    now = time.time()
+    reports = [UsgsEvent("near", now - 60, 36.5, -119.0, 5.0, 0.8, place="Small and near"),
+               UsgsEvent("far", now - 50, -20.0, 60.0, 5.0, 1.1, place="Small and far"),
+               UsgsEvent("big", now - 40, -21.0, 61.0, 5.0, 6.0, place="Large and far")]
+    controller.usgs.client.fetch_feed = lambda name: (reports, [], 0)
+    assert controller.settings.get("usgs", "feed") == "all_day"
+    assert controller.usgs.update_feed()
+    assert pump(qapp, 5, lambda: panel.recent.rowCount() == 3)
+    assert panel.recent.item(0, 2).text() == "Large and far"
+    assert "USGS checked" in panel.status.text()
+    assert sorted(source[0] for source in panel.wave_sources(now)) == [-21.0, 36.5]
+
+    def broken(name):
+        raise http.client.IncompleteRead(b"")
+
+    controller.usgs.client.fetch_feed = broken
+    assert not controller.usgs.update_feed()
+    panel.refresh()                                          # the regular timer tick
+    assert "USGS unavailable" in panel.status.text() and panel.recent.rowCount() == 3
+    panel.tabs.setCurrentIndex(0)
+    assert "within 300 km" in panel.status.text() and panel.recent.rowCount() == 1
+
+
 def test_live_stations_on_map_and_waveform_window(qapp, window):
     from app.network.associator import Estimate
     from app.network.stations import RemoteStation

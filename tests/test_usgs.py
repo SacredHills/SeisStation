@@ -107,3 +107,13 @@ def test_map_features():
     properties = data["features"][0]["properties"]
     assert "km from station" in properties["summary"] and properties["color"] == depth_color(12.5)
     assert depth_color(None) != depth_color(0)
+
+
+def test_a_cut_off_response_is_reported():
+    import http.client
+
+    def opener(*args, **kwargs):
+        raise http.client.IncompleteRead(b"")
+
+    with pytest.raises(UsgsError, match="cannot reach USGS"):
+        UsgsClient(1, opener=opener).fetch_feed("all_day")
