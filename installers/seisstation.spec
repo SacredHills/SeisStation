@@ -1,5 +1,7 @@
-# PyInstaller build (one folder) for Windows and Linux.
+# PyInstaller build (one folder) for Windows, Linux and macOS.
 #   pyinstaller --noconfirm installers/seisstation.spec
+# On macOS run installers/macos/build_dmg.sh instead, which also makes the icon and disk image.
+import re
 import sys
 from pathlib import Path
 
@@ -49,3 +51,16 @@ exe = EXE(
     upx=False,
 )
 coll = COLLECT(exe, a.binaries, a.datas, name="seisstation", upx=False)
+
+if sys.platform == "darwin":
+    VERSION = re.search(r'__version__ = "(.*?)"', (ROOT / "app" / "__init__.py").read_text()).group(1)
+    app = BUNDLE(
+        coll, name="SeisStation.app", icon=str(ROOT / "build" / "seisstation.icns"),
+        bundle_identifier="com.sacredhills.seisstation", version=VERSION,
+        info_plist={
+            "CFBundleDisplayName": "SeisStation",
+            "NSHighResolutionCapable": True,
+            "LSMinimumSystemVersion": "14.0",           # what the bundled Qt requires
+            "NSLocalNetworkUsageDescription":
+                "SeisStation receives live data from your Raspberry Shake on the local network.",
+        })

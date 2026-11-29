@@ -42,3 +42,4 @@ sonification, USGS catalogue, maps and tentative matching, settings, Windows and
 * The newest earthquake on the map and in the list blinks.
 * The estimated and reported wave circles move smoothly (20 times a second).
 * Audio playback has a Playback sample rate setting to slow the sound down.
+* macOS disk images (Apple silicon and Intel; not notarized).

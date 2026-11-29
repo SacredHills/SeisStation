@@ -571,3 +571,16 @@ def test_wave_circles_move_between_status_updates(qapp, window):
     quake_map._sources = []
     quake_map.move_waves(now)
     assert quake_map.map.waves == []
+
+
+def test_mac_quit_is_not_turned_into_hiding(qapp, window):
+    from PySide6.QtCore import QEvent
+
+    from app.application import follow_mac_habits
+
+    follow_mac_habits(qapp, window)
+    assert not window.quitting
+    qapp.sendEvent(window, QEvent(QEvent.Type.User))          # other events change nothing
+    assert not window.quitting
+    qapp.sendEvent(qapp, QEvent(QEvent.Type.Quit))
+    assert window.quitting

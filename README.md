@@ -1,6 +1,6 @@
 # SeisStation
 
-A native desktop seismograph for **Raspberry Shake** instruments, for Windows 10/11 and Linux.
+A native desktop seismograph for **Raspberry Shake** instruments, for Windows 10/11, Linux and macOS.
 
 > **Status: 0.1.0, early release.** It has been tested with synthetic data and protocol test servers, and
 > **not yet with a physical Raspberry Shake**. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for what
@@ -20,7 +20,7 @@ A native desktop seismograph for **Raspberry Shake** instruments, for Windows 10
 ## Install
 
 Installers are produced by the *Test and build* workflow on GitHub (Actions → latest run → Artifacts):
-a Windows x64 setup program, a `.deb` and an AppImage. See [docs/INSTALLATION.md](docs/INSTALLATION.md).
+a Windows x64 setup program, a `.deb`, an AppImage and macOS disk images. See [docs/INSTALLATION.md](docs/INSTALLATION.md).
 
 ## Run from source
 

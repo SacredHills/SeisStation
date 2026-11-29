@@ -27,6 +27,28 @@ def parse_args(argv):
     return parser.parse_known_args(argv)
 
 
+def follow_mac_habits(application, window) -> None:
+    """Command+Q really quits, and clicking the Dock icon brings a hidden window back.
+
+    Without this, "Keep running in tray" would turn every quit request into hiding the window.
+    """
+    from PySide6.QtCore import QEvent, QObject, Qt
+
+    class QuitRequests(QObject):
+        def eventFilter(self, watched, event):
+            if event.type() == QEvent.Type.Quit:
+                window.quitting = True
+            return False
+
+    application.installEventFilter(QuitRequests(window))
+
+    def activated(state):
+        if state == Qt.ApplicationState.ApplicationActive and window.isHidden() and not window.quitting:
+            window.restore()
+
+    application.applicationStateChanged.connect(activated)
+
+
 def create_application(argv):
     from PySide6.QtCore import QCoreApplication, Qt
     # required before the application object when web and 3D views share a window
@@ -91,6 +113,8 @@ def run(argv: list[str] | None = None) -> int:
         controller.settings.set("connection", mode="simulation")
     window = MainWindow(controller)
     window.show()
+    if sys.platform == "darwin":
+        follow_mac_habits(application, window)
     housekeeping = Housekeeping(application)
     if controller.db.recovered_from:
         QMessageBox.warning(window, APP_NAME, "The database was damaged and has been restored from a backup:\n"

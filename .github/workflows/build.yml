@@ -117,6 +117,61 @@ jobs:
           path: dist/installers/*
           compression-level: 0     # the installers are already compressed
 
+  macos:
+    strategy:
+      fail-fast: false          # one processor type failing must not stop the other
+      matrix:
+        include:
+          - runner: macos-15          # Apple silicon
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "14.0"      # for anything compiled during installation
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+        env:
+          QT_QPA_PLATFORM: offscreen
+      - run: python -m app.main --selftest
+      - name: Build application and disk image
+        run: installers/macos/build_dmg.sh
+      - name: Install, check and launch
+        run: |
+          mount="$RUNNER_TEMP/dmg"
+          hdiutil attach dist/installers/*.dmg -nobrowse -readonly -mountpoint "$mount"
+          cp -R "$mount/SeisStation.app" /Applications/
+          hdiutil detach "$mount"
+          program=/Applications/SeisStation.app/Contents/MacOS/seisstation
+          codesign --verify --deep /Applications/SeisStation.app
+          file "$program"
+          "$program" --selftest
+          # launch the installed application on the runner's desktop for a short while
+          "$program" --simulate --home "$RUNNER_TEMP/sg" &
+          app=$!
+          sleep 40
+          screencapture -x "$RUNNER_TEMP/screen.png" || echo "no screenshot"
+          cat "$RUNNER_TEMP"/sg/logs/*.log
+          kill -0 $app          # fails if the application has exited
+          kill $app
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshot-macos-${{ matrix.arch }}
+          path: ${{ runner.temp }}/screen.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seisstation-macos-${{ matrix.arch }}
+          path: dist/installers/*
+          compression-level: 0     # the installers are already compressed
+
   live-usgs:
     runs-on: ubuntu-22.04
     continue-on-error: true   # depends on an external service
