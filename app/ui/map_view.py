@@ -18,12 +18,13 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QLabel, QSp
 from app import REPO_URL, USER_AGENT
 from app.app_config import SCHEMA
 from app.integrations import map_data
-from app.integrations.map_provider import basemap_path, detail_path, provider_config
+from app.integrations.map_provider import (FAULTS_ATTRIBUTION, basemap_path, detail_path, faults_path,
+                                           provider_config)
 from app.network.associator import wave_radius_km
 from app.network.monitor import ESTIMATE_LIFETIME
 from app.ui.event_details import UsgsEventDialog
 from app.ui.station_view import StationDialog
-from app.ui.widgets import SettingEditor, SortItem, Table, button, row
+from app.ui.widgets import FlowLayout, SettingEditor, SortItem, Table, button, row
 from app.utilities.platform_utils import asset_path, data_dir
 from app.utilities.time_utils import iso
 from app.utilities.unit_conversion import haversine_km
@@ -38,6 +39,9 @@ def web_engine_blocked() -> str:
             and "--no-sandbox" not in os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")):
         return "the web engine's sandbox cannot run as the root user"
     return ""
+
+
+FAULT_COLOR = "#d16fb5"
 
 
 def outline_path(geometry: dict) -> QPainterPath:
@@ -77,6 +81,8 @@ class BasicMap(QWidget):
         self.scale = 2.0                       # pixels per degree
         self.events, self.station, self.circle, self.selected_id = [], None, [], ""
         self.stations, self.waves = [], []
+        self.show_faults = False
+        self._faults: list | None = None       # (path, bounds), loaded when first shown
         self._drag = None
         self._paths: list[QPainterPath] = []
         self.attribution = "Made with Natural Earth (basic map)"
@@ -148,6 +154,19 @@ class BasicMap(QWidget):
             painter.setPen(QColor(styles[kind][2]))
             painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
 
+    def set_faults(self, on: bool) -> None:
+        if on and self._faults is None:
+            try:
+                data = json.loads(faults_path().read_text(encoding="utf-8"))
+                paths = [outline_path(feature["geometry"]) for feature in data["features"]]
+                self._faults = [(path, path.boundingRect()) for path in paths]
+            except (OSError, ValueError, KeyError) as exc:
+                log.error("Fault line data unavailable: %s", exc)
+                self._faults = []
+        if on != self.show_faults:
+            self.show_faults = on
+            self.update()
+
     def set_data(self, events: dict, station: dict, circle: dict, selected: str) -> None:
         self.events = events["features"]
         self.station = station["features"][0]["geometry"]["coordinates"] if station["features"] else None
@@ -192,6 +211,13 @@ class BasicMap(QWidget):
                 for path, bounds, z in self._detail.get(name, ()):
                     if wanted(z) and bounds.intersects(visible):
                         painter.drawPath(path)
+            if self.show_faults:
+                painter.setPen(QPen(QColor(FAULT_COLOR), 0))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                for path, bounds in self._faults or ():
+                    # a straight north-south or east-west line has an empty rectangle
+                    if bounds.adjusted(-0.01, -0.01, 0.01, 0.01).intersects(visible):
+                        painter.drawPath(path)
             painter.restore()
         self._draw_labels(painter, zoom)
         if self.circle:
@@ -217,7 +243,9 @@ class BasicMap(QWidget):
             painter.setPen(QPen(QColor("white"), 3))
             painter.drawPolygon(_triangle(self.project(*self.station), 9))
         painter.setPen(QColor("#9aa4b8"))
-        painter.drawText(8, self.height() - 8, self.attribution)
+        credit = self.attribution + (f" · {FAULTS_ATTRIBUTION}" if self.show_faults and self._faults else "")
+        painter.drawText(QRectF(8, 0, self.width() - 16, self.height() - 6),
+                         Qt.AlignmentFlag.AlignBottom | Qt.TextFlag.TextWordWrap, credit)
 
     def _draw_waves(self, painter) -> None:
         for feature in self.waves:
@@ -231,10 +259,15 @@ class BasicMap(QWidget):
             style = Qt.PenStyle.DashLine if p["source"] == "estimate" else Qt.PenStyle.SolidLine
             painter.setPen(QPen(QColor(p["color"]), 2.5, style))
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            points = [self.project(*c) for c in shape["coordinates"]]
-            for a, b in zip(points, points[1:]):
-                if abs(a.x() - b.x()) < self.scale * 180:      # not across the map seam
-                    painter.drawLine(a, b)
+            # one path, so the dash pattern runs along the circle instead of restarting every segment
+            path, previous = QPainterPath(), None
+            for point in (self.project(*c) for c in shape["coordinates"]):
+                if previous is None or abs(previous.x() - point.x()) >= self.scale * 180:    # map seam
+                    path.moveTo(point)
+                else:
+                    path.lineTo(point)
+                previous = point
+            painter.drawPath(path)
 
     def _hit(self, position):
         for feature in reversed(self.stations):
@@ -321,6 +354,8 @@ class WebMap(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.view)
         self.is_ready = False
+        self.show_faults = False
+        self._faults_sent = False
         self._pending: dict = {}
         self.page.titleChanged.connect(self._message)
         self.page.renderProcessTerminated.connect(lambda *_: self.failed.emit("map renderer stopped"))
@@ -376,6 +411,23 @@ class WebMap(QWidget):
             self._run(script)
         else:
             self._pending[key] = script
+
+    def set_faults(self, on: bool) -> None:
+        if on == self.show_faults:
+            return
+        data = "null"
+        if on and not self._faults_sent:            # a few megabytes: sent once, when first wanted
+            try:
+                data = faults_path().read_text(encoding="utf-8")
+                self._faults_sent = True
+            except OSError as exc:
+                log.error("Fault line data unavailable: %s", exc)
+                return
+        self.show_faults = on
+        if data != "null":
+            self._queue("faults-data", f"addFaults({data},{json.dumps(FAULT_COLOR)},"
+                                       f"{json.dumps(FAULTS_ATTRIBUTION)});")
+        self._queue("faults", f"showFaults({json.dumps(on)});")
 
     def set_data(self, events, station, circle, selected) -> None:
         self._queue("data", f"setData({json.dumps(events)},{json.dumps(station)},{json.dumps(circle)},"
@@ -438,7 +490,11 @@ class MapView(QWidget):
         self.waves = self._network_toggle("Wave circles", "show_waves")
         self.filters_toggle = button("", lambda on: self.settings.set("map", show_filters=on), checkable=True,
                                      tip="Show or hide the filter, zoom and station controls")
-        layout.addLayout(row(self.filters_toggle, self.live, self.waves))
+        self.faults = QCheckBox("Fault lines")
+        self.faults.setToolTip("Mapped active faults and plate boundaries (GEM). Not every fault is included.")
+        self.faults.setChecked(self.settings.get("map", "show_faults"))
+        self.faults.toggled.connect(lambda on: self.settings.set("map", show_faults=on))
+        layout.addLayout(FlowLayout(self.filters_toggle, self.live, self.waves, self.faults))
         self.filters = QWidget()                     # hidden by default to leave room for the map
         controls = QVBoxLayout(self.filters)
         controls.setContentsMargins(0, 0, 0, 0)
@@ -720,6 +776,9 @@ class MapView(QWidget):
         self.clear_button.setVisible(self.selected_event is not None)
         if self.map is None:
             return
+        on = self.settings.get("map", "show_faults")
+        self.faults.setChecked(on)
+        self.map.set_faults(on)
         station = self.controller.station()
         radius = self.settings.get("map", "local_radius_km")
         self.zoom.suspend_seconds = self.settings.get("map", "suspend_seconds")

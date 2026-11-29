@@ -39,6 +39,10 @@ The app asks USGS every minute for all earthquakes of the past day (**Check now*
 under the map shows when it last asked, or why it failed. USGS lists an earthquake some minutes after it
 happens, so your trace shows it first. The **Local** tab only lists events within the local map radius.
 
+**Fault lines** above the map draws mapped active faults and plate boundaries from the GEM Global Active
+Faults Database (offline, simplified to about 1 km). Coverage is incomplete, including gaps such as Canada
+and Madagascar, so an area without lines is not necessarily free of faults.
+
 **Map settings** above the map shows or hides the filter, zoom and station controls.
 
 ## Live stations and wave circles

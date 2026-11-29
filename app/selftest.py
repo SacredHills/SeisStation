@@ -36,7 +36,7 @@ def run_selftest(report=print) -> int:
         def assets():
             from app.utilities.platform_utils import asset_path, resource_root
             needed = [asset_path("maps", "maplibre-gl.js"), asset_path("maps", "world_countries_50m.geojson"),
-                      asset_path("maps", "detail.json"),
+                      asset_path("maps", "detail.json"), asset_path("maps", "faults.geojson"),
                       asset_path("themes", "map.html"), asset_path("themes", "drum.qml"),
                       asset_path("icons", "seisstation.png"),
                       resource_root() / "docs" / "RASPBERRY_SHAKE_SETUP.md"]

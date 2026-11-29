@@ -114,6 +114,7 @@ SCHEMA: dict[str, tuple[str, tuple[Field, ...]]] = {
     "map": ("Map", (
         _f("local_radius_km", "Local map radius (km)", 300.0, lo=10, hi=5000),
         _f("show_filters", "Show the filter and zoom controls above the map", False),
+        _f("show_faults", "Show fault lines", False),
         _f("auto_zoom", "Automatic zoom", "automatic",
            choices=("off", "fit_all", "fit_selected", "fit_radius", "follow_newest", "automatic")),
         _f("suspend_seconds", "Pause auto zoom after manual interaction (s)", 60.0, lo=5, hi=3600),

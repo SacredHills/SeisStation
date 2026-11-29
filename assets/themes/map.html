@@ -167,6 +167,16 @@ function addTriangle(name, fill, outline, width) {
   g.fill(); g.stroke();
   map.addImage(name, g.getImageData(0, 0, canvas.width, canvas.height), { pixelRatio: ratio });
 }
+// above the base map, below everything that marks an earthquake or a station
+function addFaults(data, color, attribution) {
+  if (!ready || map.getSource("faults")) return;
+  map.addSource("faults", { type: "geojson", data: data, attribution: attribution });
+  map.addLayer({ id: "faults", type: "line", source: "faults",
+                 paint: { "line-color": color, "line-width": 1 } }, "circle");
+}
+function showFaults(on) {
+  if (ready && map.getLayer("faults")) map.setLayoutProperty("faults", "visibility", on ? "visible" : "none");
+}
 function setData(events, station, circle, selected) {
   if (!ready) return;
   map.getSource("events").setData(events);

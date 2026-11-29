@@ -13,6 +13,14 @@ def detail_path():
     return asset_path("maps", "detail.json")
 
 
+FAULTS_ATTRIBUTION = "Faults: GEM Active Faults (CC BY-SA 4.0)"
+
+
+def faults_path():
+    """Active fault traces and plate boundaries (tools/make_faults.py)."""
+    return asset_path("maps", "faults.geojson")
+
+
 def provider_config(map_settings: dict) -> dict:
     url = map_settings["tile_url"].strip()
     use = bool(map_settings["use_online_tiles"]) and url.startswith("https://") and "{z}" in url

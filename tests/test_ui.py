@@ -370,6 +370,23 @@ def test_earthquake_list_follows_updates_and_shows_failures(qapp, window):
     assert "within 300 km" in panel.status.text() and panel.recent.rowCount() == 1
 
 
+def test_fault_lines_checkbox(qapp, window):
+    window.sidebar.setCurrentRow(0)
+    panel = window.digital.map
+    assert pump(qapp, 5, lambda: panel.map is not None)
+    panel.map.fit(-125, 32, -114, 42)                        # California
+    assert not panel.faults.isChecked() and not panel.map.show_faults
+    plain = panel.map.grab().toImage()
+    panel.faults.setChecked(True)
+    assert pump(qapp, 5, lambda: panel.map.show_faults)
+    assert window.controller.settings.get("map", "show_faults")
+    assert len(panel.map._faults) > 10000
+    assert panel.map.grab().toImage() != plain
+    panel.faults.setChecked(False)
+    assert pump(qapp, 5, lambda: not panel.map.show_faults)
+    assert panel.map.grab().toImage() == plain
+
+
 def test_live_stations_on_map_and_waveform_window(qapp, window):
     from app.network.associator import Estimate
     from app.network.stations import RemoteStation

@@ -13,6 +13,7 @@ several have copyleft terms that affect how the application may be licensed.
 | SQLAlchemy | MIT |
 | Requests | Apache-2.0 |
 | lxml, psutil | BSD-3-Clause |
+| Fault lines (`assets/maps/faults.geojson`): GEM Global Active Faults Database, Styron and Pagani (2020), https://github.com/GEMScienceTools/gem-global-active-faults; simplified and attributes removed | CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/ (applies to this data file) |
 | Live station data and metadata | EarthScope Data Services and the contributing seismic networks (open data) |
 | MapLibre GL JS | BSD-3-Clause (`assets/maps/MAPLIBRE_LICENSE.txt`) |
 | Natural Earth map data (countries, states, counties, lakes, rivers, place names) | Public domain |
