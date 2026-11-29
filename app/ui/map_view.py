@@ -10,7 +10,7 @@ import time
 import shiboken6
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (
-    QBrush, QColor, QFont, QFontMetricsF, QKeySequence, QPainter, QPainterPath, QPen, QPixmap, QPolygonF,
+    QColor, QFont, QFontMetricsF, QKeySequence, QPainter, QPainterPath, QPen, QPixmap, QPolygonF,
     QShortcut,
 )
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QLabel, QSplitter, QStackedLayout, QTabBar,
@@ -45,7 +45,6 @@ def web_engine_blocked() -> str:
 
 FAULT_COLOR = "#d16fb5"
 NEWEST_COLOR = "#fde047"          # the blinking ring around the newest earthquake
-NEWEST_ROW = "#713f12"
 
 
 def outline_path(geometry: dict) -> QPainterPath:
@@ -499,6 +498,7 @@ CIRCLE_MAGNITUDE = 2.5            # reports at least this big, or near the stati
 
 class MapView(QWidget):
     """Local and worldwide maps with filters and automatic zoom."""
+    newest_changed = Signal()
     PERIODS = (("Last 24 hours", 86400), ("Last 7 days", 7 * 86400), ("Last 30 days", 30 * 86400),
                ("All cached", None))
 
@@ -509,7 +509,7 @@ class MapView(QWidget):
         self.zoom = map_data.AutoZoom()
         self.selected_event = None
         self.events: list = []
-        self.newest_id = ""
+        self.newest = None                   # the latest earthquake this view and its filters show
         self.blink_on = False
         self._data_key = None
         layout = QVBoxLayout(self)
@@ -644,20 +644,10 @@ class MapView(QWidget):
         self.mover.stop()
 
     def blink(self) -> None:
-        """Light or darken the newest earthquake, on the map and in the list."""
+        """Light or darken the newest earthquake on the map."""
         self.blink_on = not self.blink_on
         if self.map is not None:
             self.map.set_blink(self.blink_on)
-        self._paint_newest()
-
-    def _paint_newest(self) -> None:
-        lit = QBrush(QColor(NEWEST_ROW))
-        for r in range(self.recent.rowCount()):
-            wanted = lit if self.blink_on and self._row_id(r) == self.newest_id else QBrush()
-            for column in range(self.recent.columnCount()):
-                item = self.recent.item(r, column)
-                if item.background() != wanted:
-                    item.setBackground(wanted)
 
     def wave_sources(self, now: float) -> list:
         sources = [(e.latitude, e.longitude, e.origin, "estimate")
@@ -767,6 +757,13 @@ class MapView(QWidget):
     @property
     def view(self) -> str:
         return "local" if self.tabs.currentIndex() == 0 else "world"
+
+    @property
+    def scope(self) -> str:
+        """Which earthquakes the view is limited to, in words."""
+        if self.view == "local":
+            return "local" if self.controller.station().has_coordinates else "worldwide"
+        return "worldwide" if self.region.currentData() is None else f"in {self.region.currentText()}"
 
     def _view_changed(self, _) -> None:
         self.zoom.reset()
@@ -879,8 +876,7 @@ class MapView(QWidget):
         self.region.setEnabled(self.view == "world")
         if force or self._data_key is None:
             self.events = self.filtered_events()
-            newest = newest_quake(self.events)
-            self.newest_id = newest.id if newest else ""
+            self.newest = newest_quake(self.events)
             self._data_key = True
             empty = {"type": "FeatureCollection", "features": []}
             marker, circle = empty, empty
@@ -890,11 +886,13 @@ class MapView(QWidget):
                     "geometry": {"type": "Point", "coordinates": [station.longitude, station.latitude]}}]}
                 if self.view == "local":
                     circle = map_data.radius_circle(station.latitude, station.longitude, radius)
-            self.map.set_data(map_data.events_geojson(self.events, station, self.newest_id), marker, circle,
+            self.map.set_data(map_data.events_geojson(self.events, station,
+                                                    self.newest.id if self.newest else ""), marker, circle,
                               self.selected_event.id if self.selected_event else "")
             self._fill_recent(station)
-            self._paint_newest()
         self._show_status(station)
+        if force:
+            self.newest_changed.emit()
         move = self.zoom.next_view(self.settings.get("map", "auto_zoom"), self.view, self.events, station,
                                    self.selected_event, radius)
         if move:

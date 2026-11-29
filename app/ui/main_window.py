@@ -92,6 +92,7 @@ class MainWindow(QMainWindow):
                  SectionPage(controller, "audio"), StoragePage(controller), AppearancePage(controller)]
         self.settings_view = SettingsView(pages)
         self.digital.map.open_settings_page = self.open_settings
+        self.digital.map.newest_changed.connect(self.show_latest)
         self.stack = QStackedWidget()
         for page in (self.digital, self.drum, self.events, self.recordings, self.audio, self.settings_view):
             self.stack.addWidget(page)
@@ -307,8 +308,12 @@ class MainWindow(QMainWindow):
                                f"About {distance:,.0f} km away, from {estimate.stations} stations. {arrival} "
                                "Unconfirmed; not an official warning.")
 
+    def show_latest(self) -> None:
+        self.header.show_latest(self.controller, self.digital.map)
+
     def update_status(self) -> None:
         self.header.update_status(self.controller)
+        self.show_latest()
         self.simulation_banner.setVisible(self.controller.simulating)
         alarm = self.controller.notifications.active
         self.alert_banner.setVisible(bool(alarm))

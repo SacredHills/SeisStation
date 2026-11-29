@@ -521,35 +521,37 @@ def test_live_stations_on_map_and_waveform_window(qapp, window):
     assert window.sidebar.currentRow() == 5
 
 
-def test_latest_quake_is_in_the_header_and_blinks(qapp, window):
+def test_header_quake_follows_the_map_view_and_only_the_map_blinks(qapp, window):
     from app.models.usgs_event import UsgsEvent
-    from app.ui.map_view import NEWEST_ROW
 
     controller, quake_map = window.controller, window.digital.map
+    controller.settings.set("station", latitude=34.1, longitude=-117.1)
+    assert pump(qapp, 3, lambda: quake_map.map is not None)
     now = time.time()
     controller.repos.usgs.upsert([
-        UsgsEvent("old", now - 3600, 34.0, -117.0, 5.0, 4.0, place="Older place"),
-        UsgsEvent("new", now - 120, 35.0, -118.0, 8.0, 1.2, place="Newer place"),
-        UsgsEvent("blast", now - 60, 36.0, -119.0, 0.0, 1.5, place="Quarry", event_type="quarry blast")])
-    window.update_status()
-    assert window.header.latest.headline.text() == "M 1.2  ·  Newer place"
-    assert "2 min ago" in window.header.latest.details.text()
-    assert pump(qapp, 3, lambda: quake_map.map is not None)
-    quake_map.refresh(True)
-    assert quake_map.newest_id == "new"
-
-    def lit():
-        table = quake_map.recent
-        return [quake_map._row_id(r) for r in range(table.rowCount())
-                if table.item(r, 0).background().color().name() == NEWEST_ROW
-                and table.item(r, 0).background().style() != Qt.BrushStyle.NoBrush]
-
+        UsgsEvent("near-old", now - 3600, 34.0, -117.0, 5.0, 4.0, place="Older nearby"),
+        UsgsEvent("near-new", now - 600, 34.5, -117.5, 8.0, 1.2, place="Newer nearby"),
+        UsgsEvent("far", now - 120, -20.0, 170.0, 8.0, 5.2, place="Far away"),
+        UsgsEvent("blast", now - 60, 34.2, -117.2, 0.0, 1.5, place="Quarry", event_type="quarry blast")])
+    headline, details = window.header.latest.headline, window.header.latest.details
+    quake_map.tabs.setCurrentIndex(0)
+    quake_map.refresh(True)                              # the header follows at once
+    assert headline.text() == "M 1.2  ·  Newer nearby" and "Latest local earthquake" in details.text()
+    assert "10 min ago" in details.text()
+    quake_map.tabs.setCurrentIndex(1)
+    assert headline.text() == "M 5.2  ·  Far away" and "Latest earthquake worldwide" in details.text()
+    assert quake_map.newest.id == "far"
+    quake_map.magnitude.setValue(6.0)                    # the map filters apply too
+    assert headline.text() == "No earthquakes to show worldwide"
+    quake_map.magnitude.setValue(-1)
     quake_map.blinker.stop()
     quake_map.blink_on = False
     quake_map.blink()
-    assert lit() == ["new"] and quake_map.map.blink_on
+    assert quake_map.map.blink_on
+    table = quake_map.recent
+    assert all(table.item(r, 0).background().style() == Qt.BrushStyle.NoBrush for r in range(table.rowCount()))
     quake_map.blink()
-    assert lit() == [] and not quake_map.map.blink_on
+    assert not quake_map.map.blink_on
 
 
 def test_wave_circles_move_between_status_updates(qapp, window):

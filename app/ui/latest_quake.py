@@ -27,10 +27,14 @@ def age(seconds: float) -> str:
     return "1 day ago" if days == 1 else f"{days} days ago"
 
 
-def describe(event, station, now: float) -> tuple[str, str]:
+def caption(scope: str) -> str:
+    return "Latest local earthquake" if scope == "local" else f"Latest earthquake {scope}"
+
+
+def describe(event, station, now: float, scope: str = "worldwide") -> tuple[str, str]:
     """(headline, details). The magnitude comes first so that it is never cut off."""
     magnitude = "M ?" if event.magnitude is None else f"M {event.magnitude:.1f}"
-    details = ["Latest earthquake (USGS)", age(now - event.time), f"{iso(event.time)[11:19]} UTC"]
+    details = [f"{caption(scope)} (USGS)", age(now - event.time), f"{iso(event.time)[11:19]} UTC"]
     if event.depth_km is not None:
         details.append(f"{event.depth_km:.0f} km deep")
     if station.has_coordinates:
@@ -71,11 +75,12 @@ class LatestQuake(QWidget):
         layout.addWidget(self.headline)
         layout.addWidget(self.details)
 
-    def show_event(self, event, station, now: float, status: str = "") -> None:
+    def show_event(self, event, station, now: float, scope: str = "worldwide", status: str = "") -> None:
         if event is None:
-            headline, details = "No earthquake data yet", status
+            headline = "No local earthquakes to show" if scope == "local" else f"No earthquakes to show {scope}"
+            details = f"With the current map filters · {status}"
         else:
-            headline, details = describe(event, station, now)
+            headline, details = describe(event, station, now, scope)
         for label, text in ((self.headline, headline), (self.details, details)):
             if text != label.text():
                 label.setText(text)

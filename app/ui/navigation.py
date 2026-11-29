@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QVBoxLayout, QWi
 
 from app.acquisition.source import State
 from app.ui import theme
-from app.ui.latest_quake import LatestQuake, newest_quake
+from app.ui.latest_quake import LatestQuake
 from app.ui.widgets import button
 from app.utilities.time_utils import iso
 
@@ -82,10 +82,12 @@ class Header(QWidget):
     def show_page(self, index: int) -> None:
         self.mode.setText(PAGES[index])
 
+    def show_latest(self, controller, quake_map) -> None:
+        """The newest earthquake of the map's Local or Worldwide view, filters included."""
+        self.latest.show_event(quake_map.newest, controller.station(), time.time(), quake_map.scope,
+                               controller.usgs.status)
+
     def update_status(self, controller) -> None:
-        # a few spare rows, because the newest entries can be blasts or other non-earthquakes
-        self.latest.show_event(newest_quake(controller.repos.usgs.search(limit=50)), controller.station(),
-                               time.time(), controller.usgs.status)
         status = controller.acquisition.status()
         state = status["state"]
         text = state.value if isinstance(state, State) else str(state)

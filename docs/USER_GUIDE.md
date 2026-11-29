@@ -14,8 +14,9 @@ Shows the page, connection state (Connected, Connecting, Disconnected, Reconnect
 Data quality warning — hover for the reason), acquisition method, station, recording and alert state and
 UTC time.
 
-The large text in the middle is the **latest earthquake** in the USGS data, anywhere in the world: magnitude
-and place, then its age, UTC time, depth and distance from your station. It ignores the map filters.
+The large text in the middle is the **latest earthquake** in the USGS data: magnitude and place, then its age,
+UTC time, depth and distance from your station. It follows the map: the **Local** or **Worldwide** tab and the
+map filters (magnitude, depth, period and region).
 
 The menu on the left switches views; switching never interrupts acquisition, detection or recording.
 **☰** at the top left (or Ctrl+B) hides or shows that menu.
@@ -38,7 +39,7 @@ The menu on the left switches views; switching never interrupts acquisition, det
   magnitude, colour shows depth. State, county, lake and river outlines and place names appear as you zoom
   in (offline, from Natural Earth). The **Recent earthquakes** list under the map shows the newest first:
   click to show one on the map, double-click for details. The newest earthquake shown **blinks** with a yellow
-  ring on the map and a highlight in the list.
+  ring on the map.
   Click it again, press **Unselect** or Esc to let it go. Online tiles are optional (Settings → Map); respect the provider's policy.
 
 The app asks USGS every minute for all earthquakes of the past day (**Check now** asks at once). The line
