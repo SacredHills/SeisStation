@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QComboBox, QFileDialog, QLabel, QSlider, QVBoxLayo
 
 from app.app_config import PALETTES
 from app.processing import spectrogram_processor as sp
-from app.ui.widgets import Background, button, error, row
+from app.ui.widgets import Background, FlowLayout, button, error
 
 STOPS = {
     "Rainbow": ["#30007f", "#0050ff", "#00c8c8", "#30d030", "#e8e800", "#ff8000", "#e00000"],
@@ -72,11 +72,11 @@ class SpectrogramView(QWidget):
             for unused in (self.channel_box, self.info):
                 unused.setParent(self)
                 unused.hide()
-            layout.addLayout(row(self.palette_box, zoom, export, 8, *levels))
+            layout.addLayout(FlowLayout(self.palette_box, zoom, export, *levels))
         else:
-            layout.addLayout(row(QLabel("Spectrogram"), self.channel_box, QLabel("Palette"), self.palette_box,
-                                 zoom, export, self.info))
-            layout.addLayout(row(*levels))
+            layout.addLayout(FlowLayout(QLabel("Spectrogram"), self.channel_box, QLabel("Palette"),
+                                        self.palette_box, zoom, export, self.info))
+            layout.addLayout(FlowLayout(*levels))
         self._result = None
         axis = pg.DateAxisItem(orientation="bottom", utcOffset=0)
         self.plot = pg.PlotWidget(axisItems={"bottom": axis})

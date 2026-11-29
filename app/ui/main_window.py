@@ -6,7 +6,7 @@ import time
 
 from PySide6.QtCore import QByteArray, QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QIcon, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QMainWindow, QMenu, QSplitter, QStackedWidget,
+from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QMainWindow, QMenu, QSizePolicy, QSplitter, QStackedWidget,
                                QSystemTrayIcon, QVBoxLayout, QWidget)
 
 from app.acquisition.simulation import KINDS
@@ -177,7 +177,14 @@ class MainWindow(QMainWindow):
         self.update_status()
 
     # ---- pages -------------------------------------------------------------
+    def _size_to_page(self, index: int) -> None:
+        """Only the page on screen may dictate how narrow the window can be."""
+        for i in range(self.stack.count()):
+            policy = QSizePolicy.Policy.Preferred if i == index else QSizePolicy.Policy.Ignored
+            self.stack.widget(i).setSizePolicy(policy, QSizePolicy.Policy.Preferred)
+
     def show_page(self, index: int) -> None:
+        self._size_to_page(index)
         self.stack.setCurrentIndex(index)
         self.header.show_page(index)
         if index < 2:

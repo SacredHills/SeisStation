@@ -215,11 +215,14 @@ def test_toolbar_wraps_so_the_station_panel_fits(qapp, window):
     window.sidebar.setCurrentRow(0)
     pump(qapp, 0.5)
     digital = window.digital
+    toolbar = digital.layout().itemAt(0).layout()
+    in_one_line = sum(toolbar.itemAt(i).sizeHint().width() for i in range(toolbar.count()))
+    assert toolbar.minimumSize().width() < in_one_line / 3       # it does not dictate the window width
     window.header.watch_button.setChecked(True)
-    pump(qapp, 0.5)
-    assert window.minimumSizeHint().width() <= 1500
+    pump(qapp, 0.8)
+    assert toolbar.heightForWidth(500) > toolbar.heightForWidth(5000)
     last = digital.map_toggle
-    assert last.geometry().right() <= digital.width()          # wrapped, not cut off
+    assert last.geometry().right() <= digital.width()            # wrapped, not cut off
     assert digital.drum_toggle.isVisible() and digital.splitter.y() > last.geometry().bottom()
 
 
