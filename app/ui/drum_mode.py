@@ -22,6 +22,8 @@ class DrumMode(QWidget):
         self.controller = controller
         self.settings = controller.settings
         self.drum = DrumController(controller.buffer, self.settings.section("drum"), controller.calibration())
+        buffer, network = controller.live_source()
+        self.drum.set_source(buffer, network=network)
         self.renderer = None
         self._creating = False
         self.notice = ""
@@ -202,7 +204,7 @@ class DrumMode(QWidget):
 
     def _channels(self) -> None:
         names = self.drum.buffer.channels()
-        wanted = self.settings.get("drum", "channel")
+        wanted = "" if self.drum.network else self.settings.get("drum", "channel")
         items = [("Automatic", "")] + [(n, n) for n in names]
         if wanted and wanted not in names:
             items.append((wanted, wanted))
@@ -210,8 +212,9 @@ class DrumMode(QWidget):
             self.channel.clear()
             for text, data in items:
                 self.channel.addItem(text, data)
+        self.channel.setEnabled(not self.drum.network)      # a network station streams one channel
         if not self.channel.view().isVisible():
-            self.channel.setCurrentIndex(self.channel.findData(wanted))
+            self.channel.setCurrentIndex(self.channel.findData("" if self.drum.network else wanted))
 
     def tick(self) -> None:
         self._ensure_renderer()
@@ -221,7 +224,9 @@ class DrumMode(QWidget):
         self.state = state = self.drum.update()
         self.renderer.show_state(self.drum, state)
         profile = self.drum.profile
-        if profile.input_units == "counts":
+        if self.drum.network:
+            scale = f"raw counts, automatic size {mm_per_count(profile):.3g} mm/count"
+        elif profile.input_units == "counts":
             scale = f"raw counts, {mm_per_count(profile):g} mm/count"
         else:
             scale = f"calibrated {profile.physical_units}, {profile.mm_per_unit:g} mm per {profile.physical_units}"
@@ -257,5 +262,6 @@ class DrumMode(QWidget):
         playback.play()
 
     def show_live(self) -> None:
-        self.drum.set_source(self.controller.buffer)
+        buffer, network = self.controller.live_source()
+        self.drum.set_source(buffer, network=network)
         self.playback_bar.set_playback(None)

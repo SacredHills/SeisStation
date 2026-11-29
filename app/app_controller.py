@@ -66,6 +66,7 @@ class AppController:
         self._match_thread = threading.Thread(target=self._matcher, name="matcher", daemon=True)
         self._match_thread.start()
         self.settings.subscribe(self._settings_changed)
+        self.show_station(self.repos.preferences.get("ui.main_station", ""))
         self.recorder.recover()
         self._closed = False
 
@@ -122,6 +123,8 @@ class AppController:
             self.buffer.memory_limit = self.settings.get("general", "memory_limit_mb") * 1024 * 1024
         if section == "storage":
             self.db.backups_to_keep = self.settings.get("storage", "backups_to_keep")
+        if section == "network" and "enabled" in keys and not self.settings.get("network", "enabled"):
+            self.show_station("")
         restart = {"enabled", "radius_km", "max_stations", "trigger_ratio", "server", "port", "station_url"}
         moved = section == "station" and {"latitude", "longitude"} & set(keys)
         if (section == "network" and restart & set(keys)) or (moved and self.settings.get("network", "enabled")):
@@ -137,6 +140,30 @@ class AppController:
             self.network.start()
         else:
             self.network.stop()
+
+    # ---- the station on the main display ---------------------------------
+    main_station = ""            # "" = the user's own station, otherwise "NET.STA" of a live station
+
+    def show_station(self, key: str) -> None:
+        """Choose whose data the main waveform, spectrogram and drum show.
+
+        Only the display changes: recording, detection and alerts stay with the
+        user's own station. Other stations need live stations to be on.
+        """
+        if not self.settings.get("network", "enabled"):
+            key = ""
+        changed = key != self.main_station
+        self.main_station = key
+        self.network.focus(key, self.buffer.seconds)
+        self.repos.preferences.set("ui.main_station", key)
+        if changed:
+            self.publish("main_station", key)
+
+    def live_source(self) -> tuple[DataBuffer, bool]:
+        """The data for the live displays, and whether they come from a network station."""
+        if self.main_station:
+            return self.network.focus_buffer, True
+        return self.buffer, False
 
     def _share_with_network(self, segments) -> None:
         for seg in segments:

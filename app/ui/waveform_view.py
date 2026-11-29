@@ -43,6 +43,7 @@ class WaveformView(QWidget):
         self.settings = settings
         self.sensitivity = sensitivity
         self.buffer = None
+        self.network = False                 # showing a network station instead of the user's own
         self.end_time = None                 # callable -> right edge, None = newest data
         self.paused = False
         self.events: list = []               # (start, end) trigger markers
@@ -63,8 +64,8 @@ class WaveformView(QWidget):
         layout.addWidget(self.readout)
         self.graphics.scene().sigMouseMoved.connect(self._mouse)
 
-    def set_source(self, buffer, end_time=None) -> None:
-        self.buffer, self.end_time = buffer, end_time
+    def set_source(self, buffer, end_time=None, network: bool = False) -> None:
+        self.buffer, self.end_time, self.network = buffer, end_time, network
         self.paused = False
         self.range = None
         self.window_override = None
@@ -86,6 +87,8 @@ class WaveformView(QWidget):
     def visible_channels(self) -> list[str]:
         if self.buffer is None:
             return []
+        if self.network:                     # hidden channels belong to the user's own station
+            return self.buffer.channels()
         hidden = {c.strip().upper() for c in self.settings.get("waveform", "hidden_channels").split(",")}
         return [c for c in self.buffer.channels() if c.split(".")[-1] not in hidden]
 
@@ -107,7 +110,9 @@ class WaveformView(QWidget):
             code = nslc.split(".")[-1]
             axis = pg.DateAxisItem(orientation="bottom", utcOffset=0)
             item = self.graphics.addPlot(row=row, col=0, axisItems={"bottom": axis})
-            item.setTitle(f"{nslc} · {describe_channel(code).description}", size="9pt", color=text_color)
+            # a network station's sensor type is not known from its channel name
+            about = "network station, vertical" if self.network else describe_channel(code).description
+            item.setTitle(f"{nslc} · {about}", size="9pt", color=text_color)
             for side in ("left", "bottom"):
                 item.getAxis(side).setPen(ink)
                 item.getAxis(side).setTextPen(ink)
@@ -131,7 +136,8 @@ class WaveformView(QWidget):
             self._plots[nslc] = {"item": item, "curve": curve, "cursor": cursor, "gaps": gap_spans(item),
                                  "starts": lines(item, "#f87171"), "ends": lines(item, "#9aa4b8")}
         if not channels:
-            self.graphics.addLabel("No waveform data. Connect to a Raspberry Shake or load a recording.",
+            self.graphics.addLabel("Waiting for data from this station…" if self.network else
+                                   "No waveform data. Connect to a Raspberry Shake or load a recording.",
                                    color="#9aa4b8")
 
     def invalidate(self) -> None:
@@ -142,7 +148,7 @@ class WaveformView(QWidget):
             return
         channels = self.visible_channels()
         cfg = self.settings.section("waveform")
-        key = (tuple(channels), cfg["colors"], cfg["line_width"], cfg["background"], cfg["show_grid"],
+        key = (tuple(channels), self.network, cfg["colors"], cfg["line_width"], cfg["background"], cfg["show_grid"],
                cfg["autoscale"])
         if key != self._layout_key:
             self._layout_key = key
@@ -169,7 +175,7 @@ class WaveformView(QWidget):
             if self.paused is False and self.end_time:
                 segments = [s.slice_time(t0 - pad, t1) for s in segments]
             scale, units = 1.0, "counts"
-            if cfg["units"] == "physical":
+            if cfg["units"] == "physical" and not self.network:     # sensitivity unknown there
                 code = nslc.split(".")[-1]
                 value = self.sensitivity(code)
                 if value:

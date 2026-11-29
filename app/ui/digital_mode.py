@@ -11,6 +11,7 @@ from app.app_config import SCHEMA
 from app.ui.drum_panel import DrumPanel
 from app.ui.map_view import MapView
 from app.ui.spectrogram_view import SpectrogramView
+from app.ui.station_levels import StationLevels
 from app.ui.waveform_view import DEFAULT_COLOR, WaveformView, channel_colors, with_channel_color
 from app.ui.widgets import FlowLayout, PlaybackBar, button
 
@@ -29,9 +30,8 @@ class DigitalMode(QWidget):
         self.settings = controller.settings
         self.buffer = controller.buffer
         self.waveform = WaveformView(self.settings, controller.sensitivity)
-        self.waveform.set_source(self.buffer)
         self.spectrogram = SpectrogramView(self.settings, controller.sensitivity)
-        self.spectrogram.set_source(self.buffer)
+        self._use_live()
         self.map = MapView(controller)
 
         self.window_box = QComboBox()
@@ -95,7 +95,7 @@ class DigitalMode(QWidget):
         layout.addWidget(self.splitter, 1)
         self.waveform.user_zoomed.connect(self.set_window)
         self.waveform.range_changed.connect(self._spectrum)
-        self.timer = QTimer(self, timeout=self.waveform.refresh)
+        self.timer = QTimer(self, timeout=self.tick)
         self.map_timer = QTimer(self, interval=2000, timeout=self.map.refresh)
         self._last_spectrum = None
         self.sync()
@@ -141,6 +141,9 @@ class DigitalMode(QWidget):
         self.filter.setChecked(cfg["filter_enabled"])
         for widget in (self.window_box, self.custom, self.autoscale, self.units, self.filter):
             widget.blockSignals(False)
+        own = not self.waveform.network
+        self.units.setEnabled(own)           # other stations are shown in counts, one channel each
+        self.channels.setEnabled(own)
         self.timer.setInterval(int(1000 / cfg["refresh_hz"]))
 
     def showEvent(self, event):
@@ -154,7 +157,16 @@ class DigitalMode(QWidget):
         self.timer.stop()        # rendering only; acquisition is unaffected
         self.map_timer.stop()
 
+    def tick(self) -> None:
+        if self.waveform.network:
+            self.refresh_events()
+        self.waveform.refresh()
+
     def refresh_events(self) -> None:
+        if self.waveform.network:            # sudden signals seen at that station, not our events
+            self.waveform.events = [(t, None) for t in
+                                    self.controller.network.picks_for(self.controller.main_station)]
+            return
         if self.waveform.buffer is self.controller.buffer:
             events = self.controller.repos.events.search(limit=200)
         else:
@@ -285,6 +297,13 @@ class DigitalMode(QWidget):
             self.spectrogram.refresh(t0, t1, self.waveform.visible_channels())
 
     # ---- live / replay -----------------------------------------------------
+    def _use_live(self) -> None:
+        """Point the live displays at the chosen station."""
+        buffer, network = self.controller.live_source()
+        self.waveform.set_source(buffer, network=network)
+        levels = StationLevels(self.controller.repos.preferences, self.settings,
+                               self.controller.main_station) if network else None
+        self.spectrogram.set_source(buffer, network, levels)
     def show_recording(self, buffer, playback, focus: str = "waveform") -> None:
         self.pause.setChecked(False)
         self.waveform.set_source(buffer, lambda: playback.position)
@@ -299,8 +318,7 @@ class DigitalMode(QWidget):
 
     def show_live(self) -> None:
         self.pause.setChecked(False)
-        self.waveform.set_source(self.controller.buffer)
-        self.spectrogram.set_source(self.controller.buffer)
+        self._use_live()
         self.playback_bar.set_playback(None)
         self.refresh_events()
         self.sync()

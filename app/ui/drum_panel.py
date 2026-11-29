@@ -94,10 +94,11 @@ class DrumPanel(QWidget):
             self._replay = None
             return shared
         buffer = self.digital.waveform.buffer
-        key = (buffer, playback, shared.drum, shared.profile)    # any change needs fresh paper
+        network = self.digital.waveform.network
+        key = (buffer, playback, shared.drum, shared.base_profile)    # any change needs fresh paper
         if self._replay is None or any(a is not b for a, b in zip(self._replay[0], key)):
-            controller = DrumController(buffer, shared.drum, shared.profile)
-            controller.set_source(buffer, playback)
+            controller = DrumController(buffer, shared.drum, shared.base_profile)
+            controller.set_source(buffer, playback, network)
             self._replay = (key, controller)
         return self._replay[1]
 

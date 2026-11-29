@@ -45,6 +45,8 @@ class StationDialog(QDialog):
         layout.setSpacing(2)
         self.header.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         top = row(self.header, stretch=False)
+        top.addWidget(button("Show on main display", lambda: controller.show_station(station.key),
+                             tip="Use the main waveform, spectrogram and drum for this station"))
         if add_to_panel:
             top.addWidget(button("Add to side panel", lambda: add_to_panel(station.key),
                                  tip="Watch this station beside the others"))

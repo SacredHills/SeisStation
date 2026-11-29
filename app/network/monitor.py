@@ -22,6 +22,7 @@ ESTIMATE_LIFETIME = 600.0
 TRIGGER_SHOWN = 30.0
 BUFFER_BYTES = 64 * 1024 * 1024
 BYTES_PER_STATION = 160 * 1024       # room for a few minutes of one station's recent data
+FOCUS_BYTES = 64 * 1024 * 1024       # longer history for the station on the main display
 LOCATE_SECONDS = 0.5                 # longest one pass spends searching for sources
 # picks farther apart than the travel time table reaches cannot be placed together
 GROUP_KM = associator.MAX_DISTANCE_DEG * KM_PER_DEGREE
@@ -40,6 +41,8 @@ class NetworkMonitor:
         self.clock, self.fetch, self.source_factory = clock, fetch, source_factory
         self.lookup = lookup
         self.buffer = DataBuffer(600.0, BUFFER_BYTES)
+        self.focus_key = ""                  # the station shown on the main display
+        self.focus_buffer = DataBuffer(3600.0, FOCUS_BYTES)
         self.stations: list = []
         self.estimates: list = []
         self.status = "Live stations are off"
@@ -90,6 +93,7 @@ class NetworkMonitor:
             self._last_pick.clear()
             self._tried.clear()
         self.buffer.clear()
+        self.focus_buffer.clear()
         self.status = "Live stations are off"
 
     def _run(self, stop: threading.Event) -> None:
@@ -144,6 +148,8 @@ class NetworkMonitor:
                 return
             for piece in self.buffer.add(seg):
                 self._last_data[key] = max(self._last_data.get(key, 0.0), piece.end)
+                if key == self.focus_key:
+                    self.focus_buffer.add(piece)
                 for t in self._pickers[key].process(piece):
                     self._add_pick(associator.Pick(key, station.latitude, station.longitude, t))
 
@@ -249,6 +255,28 @@ class NetworkMonitor:
         return None
 
     # ---- queries for the interface ----------------------------------------------
+    def focus(self, key: str, seconds: float = 3600.0) -> None:
+        """Keep a longer history of one station, starting with what is already held."""
+        with self._lock:
+            if key == self.focus_key:
+                return
+            buffer = DataBuffer(seconds, FOCUS_BYTES)
+            station = next((s for s in self.stations if s.key == key), None)
+            if station:
+                for seg in self.buffer.get(station.nslc):
+                    buffer.add(seg)
+            self.focus_key, self.focus_buffer = key, buffer
+
+    def station(self, key: str):
+        with self._lock:
+            return next((s for s in self.stations if s.key == key), None)
+
+    def delay(self, key: str) -> float | None:
+        """Seconds the newest data of a station are behind real time."""
+        with self._lock:
+            last = self._last_data.get(key)
+        return None if last is None else max(0.0, self.clock() - last)
+
     def station_states(self) -> list[tuple]:
         """(station, "triggered" | "live" | "silent", seconds behind real time or None)."""
         now = self.clock()

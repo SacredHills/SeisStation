@@ -39,6 +39,7 @@ class SpectrogramView(QWidget):
         self.own = levels
         self.sensitivity = sensitivity
         self.buffer = None
+        self.network = False
         self.channels: list[str] = []
         self._worker = Background(self)
         self._view_key = None
@@ -147,8 +148,12 @@ class SpectrogramView(QWidget):
         if self._result is not None:
             self._apply(*self._result)
 
-    def set_source(self, buffer) -> None:
-        self.buffer = buffer
+    def set_source(self, buffer, network: bool = False, levels=None) -> None:
+        """A network station is shown in counts, with its own ``levels`` if given."""
+        if levels is not None or self.network:
+            self.own = levels
+            self._show_sensitivity()
+        self.buffer, self.network = buffer, network
         self.image.clear()
         self._view_key = None
         self.last = None
@@ -189,7 +194,7 @@ class SpectrogramView(QWidget):
         self._show_sensitivity()
         self.plot.setBackground(self.settings.get("waveform", "background"))
         scale, units = 1.0, "counts"
-        if self.settings.get("waveform", "units") == "physical":
+        if self.settings.get("waveform", "units") == "physical" and not self.network:
             value = self.sensitivity(nslc.split(".")[-1])
             if value:
                 scale, units = 1.0 / value, "SI units"

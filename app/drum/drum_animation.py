@@ -20,6 +20,7 @@ SLOWEST, FASTEST = 0.5, 0.15     # rate corrections: at most 50 % slower or 15 %
 class DrumClock:
     def __init__(self, wall=time.time, monotonic=time.monotonic):
         self.wall, self.monotonic = wall, monotonic
+        self.stall = STALL
         self.reset()
 
     def reset(self) -> None:
@@ -36,7 +37,7 @@ class DrumClock:
         self._mono = mono
         if data_end is not None and (self._end is None or abs(data_end - self._end) > 1e-6):
             self._arrival(mono, data_end)
-        if self._arrived is not None and mono - self._arrived < STALL:
+        if self._arrived is not None and mono - self._arrived < self.stall:
             t = self._follow(mono, step, self._end)
         else:                                 # no data: keep turning from where it is
             self._lag = None
@@ -52,7 +53,7 @@ class DrumClock:
             self._arrived = mono if abs(self.wall() - data_end) < 60 else None
             return
         self._arrived = mono
-        if data_end < previous or since is None or mono - since >= STALL:
+        if data_end < previous or since is None or mono - since >= self.stall:
             self._lag = None                  # a new stream or the end of an outage
             self._needs.clear()
         else:

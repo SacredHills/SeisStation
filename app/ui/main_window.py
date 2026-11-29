@@ -25,7 +25,7 @@ from app.ui.drum_mode import DrumMode
 from app.ui.event_history import EventHistory
 from app.ui.general_settings import (AlertsPage, GeneralPage, NetworkPage, SectionPage, SettingsView,
                                      StoragePage, UsgsPage)
-from app.ui.navigation import Header, Sidebar
+from app.ui.navigation import ENABLE, Header, Sidebar
 from app.ui.recording_manager import RecordingsPage
 from app.ui.watch_panel import WatchPanel
 from app.ui.widgets import Background, button, error
@@ -75,6 +75,7 @@ class MainWindow(QMainWindow):
         self.desktop = DesktopAlerts(self.tray)
 
         self.header = Header(self.toggle_connection, self.toggle_recording, self.acknowledge)
+        self.header.show_box.activated.connect(self.choose_station)
         self.sidebar = Sidebar()
         self.digital = DigitalMode(controller)
         self.drum = DrumMode(controller, lambda: self.open_settings("drum"))
@@ -280,6 +281,9 @@ class MainWindow(QMainWindow):
                 self.digital.waveform.refresh()
             if section in ("map", "station", "connection"):
                 self.digital.map.refresh(True)
+        elif topic == "main_station":
+            self.digital.show_live()
+            self.drum.show_live()
         elif topic in ("event_start", "event_end", "events_changed"):
             self.digital.refresh_events()
         elif topic == "network_estimate":
@@ -308,11 +312,24 @@ class MainWindow(QMainWindow):
                                f"About {distance:,.0f} km away, from {estimate.stations} stations. {arrival} "
                                "Unconfirmed; not an official warning.")
 
+    def choose_station(self, _index: int) -> None:
+        key = self.header.show_box.currentData()
+        if key == ENABLE:
+            self.settings.set("network", enabled=True)
+            key = ""
+        self.controller.show_station(key)
+        # choosing the station already shown also leaves a replay
+        self.digital.show_live()
+        self.drum.show_live()
+        self.header._offered = None
+        self.update_status()
+
     def show_latest(self) -> None:
         self.header.show_latest(self.controller, self.digital.map)
 
     def update_status(self) -> None:
         self.header.update_status(self.controller)
+        self.header.update_choices(self.controller)
         self.show_latest()
         self.simulation_banner.setVisible(self.controller.simulating)
         alarm = self.controller.notifications.active

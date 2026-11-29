@@ -5,12 +5,18 @@ import math
 from dataclasses import dataclass
 
 from app.drum import trace_renderer
-from app.drum.drum_animation import DrumClock
+import numpy as np
+
+from app.drum.drum_animation import STALL, DrumClock
 from app.drum.drum_calibration import history_seconds
 from app.drum.drum_geometry import ChartGeometry
 from app.drum.paper_surface import PaperSurface
 from app.drum.stylus import StylusPose, stylus_pose
 from app.models.calibration_profile import CalibrationProfile
+
+NETWORK_STALL = 90.0         # network stations send long packets: wait longer before turning without them
+SCALE_SECONDS = 5.0          # data needed to choose the trace size for a network station
+TYPICAL_MM = 0.8             # where its usual background (90th percentile) is drawn
 
 
 @dataclass(frozen=True)
@@ -26,12 +32,15 @@ class DrumController:
     def __init__(self, buffer, drum: dict, profile: CalibrationProfile):
         self.buffer = buffer
         self.playback = None
+        self.network = False                 # showing a network station instead of the user's own
+        self._scale = None                   # (mm per count, zero offset) chosen for such a station
         self.clock = DrumClock()
         self.configure(drum, profile)
 
     def configure(self, drum: dict, profile: CalibrationProfile) -> None:
         previous = getattr(self, "geometry", None)
-        self.drum, self.profile = dict(drum), profile
+        self.drum, self.base_profile = dict(drum), profile
+        self.profile = self._effective_profile()
         self.geometry = ChartGeometry.from_settings(self.drum)
         layout = lambda g: (g.rpm, g.circumference_mm, g.width_mm, g.advance_mm, g.chart_mode)
         if previous is None or self.drum["sheet_start"] != "left edge":
@@ -44,10 +53,35 @@ class DrumController:
         self._painted = 0
         self._signature = None
 
-    def set_source(self, buffer, playback=None) -> None:
-        self.buffer, self.playback = buffer, playback
+    def set_source(self, buffer, playback=None, network: bool = False) -> None:
+        self.buffer, self.playback, self.network = buffer, playback, network
+        self._scale = None
+        self.profile = self._effective_profile()
+        self.clock.stall = NETWORK_STALL if network else STALL
         self.clock.reset()
         self.restart_sheet(None)
+
+    def _effective_profile(self) -> CalibrationProfile:
+        """The user's calibration describes their own instrument, not a network station."""
+        if not self.network:
+            return self.base_profile
+        per_count, offset = self._scale or (0.0, 0.0)
+        return CalibrationProfile(name="Automatic (network station)", input_units="counts",
+                                  mm_per_count=per_count, zero_offset_counts=offset,
+                                  stylus_gain=self.base_profile.stylus_gain,
+                                  needle_sensitivity=self.base_profile.needle_sensitivity)
+
+    def _choose_scale(self, nslc: str) -> None:
+        """Size a network station's trace from its own data, once, so the chart stays consistent."""
+        segments = self.buffer.get(nslc) if nslc else []
+        if sum(s.npts * s.delta for s in segments) < SCALE_SECONDS:
+            return
+        offset = float(np.median(np.concatenate([s.data for s in segments])))
+        spread = np.concatenate([np.abs(s.data - np.median(s.data)) for s in segments])
+        typical = max(float(np.percentile(spread, 90)), 1.0)
+        self._scale = (TYPICAL_MM / typical, offset)
+        self.profile = self._effective_profile()
+        self.surface.sheet = None            # repaint with the chosen size
 
     def restart_sheet(self, anchor="now") -> None:
         """Forget where the sheet began; "now" starts it at the current time."""
@@ -78,6 +112,8 @@ class DrumController:
     @property
     def channel(self) -> str:
         channels = self.buffer.channels()
+        if self.network:                     # the channel setting belongs to the user's own station
+            return channels[0] if channels else ""
         wanted = self.drum["channel"].strip()
         if wanted:
             return next((c for c in channels if c == wanted or c.endswith("." + wanted)), "")
@@ -85,6 +121,8 @@ class DrumController:
 
     def update(self) -> DrumState:
         nslc = self.channel
+        if self.network and self._scale is None:
+            self._choose_scale(nslc)
         bounds = self.buffer.bounds(nslc) if nslc else None
         if self.playback:
             t = self.playback.position

@@ -88,6 +88,23 @@ numbers take longer to connect (stations are requested one at a time), use more 
 memory, may be limited by the server, and can delay estimates. If the app gets slow, lower the count. Wave
 circles and automatic estimates still reach only about 1,700 km from a source (the travel-time table).
 
+## Showing another station on the main display
+
+With live stations on, the **Station** list in the header puts any streamed station on the main waveform,
+spectrogram and both drums (the station window also has **Show on main display**). Choose the entry marked
+**(mine)** to go back.
+
+* **Delay:** other stations arrive over the Internet in packets. The header shows how far behind the newest data
+  are. The waveform moves in steps as packets arrive. The drum writes smoothly, so it runs a further packet
+  behind.
+* Recording, detection, alerts and **Export** keep using your own station. The other station is not recorded.
+* Only its vertical channel is streamed, in raw counts. Its sensor sensitivity is not applied.
+* The drum chooses a trace size from the station's first few seconds of data; **Amplitude gain** and **Needle
+  sensitivity** still apply. Choose the station again to re-size it.
+* Red lines on the waveform mark sudden signals at that station.
+* History starts with what was already received (a few minutes at most) and grows while the station stays chosen.
+* Turning live stations off returns to your station.
+
 ## Mechanical Drum
 
 Live, the drum runs just behind the newest data (further behind when data arrive in long or late packets),
