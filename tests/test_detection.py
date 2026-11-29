@@ -157,6 +157,14 @@ def catalogue(**changes):
     return UsgsEvent(**values)
 
 
+@pytest.mark.parametrize("magnitude, distance, dropped", [
+    (1.6, 3500, True), (4.2, 11000, True), (0.2, 700, True), (1.8, 4000, True),
+    (4.1, 200, False), (3.0, 200, False), (2.0, 100, False), (6.0, 9000, False), (1.5, 10, False),
+    (None, 9000, False)])
+def test_quakes_too_small_for_their_distance_are_not_matched(magnitude, distance, dropped):
+    assert em.too_small(magnitude, distance) is dropped
+
+
 def test_matching_categories():
     p, s = em.travel_times(5.0, 10.0)
     assert 60 < p < 90 and s > p
@@ -164,8 +172,9 @@ def test_matching_categories():
     assert match.category == em.POTENTIAL and match.distance_km == pytest.approx(556, abs=2)
     (late,) = em.match_event(T0 + s + 20, 0.0, 0.0, [catalogue()])
     assert late.category == em.POSSIBLE
-    (weak,) = em.match_event(T0 + p, 0.0, 0.0, [catalogue(magnitude=1.5)])
+    (weak,) = em.match_event(T0 + p, 0.0, 0.0, [catalogue(magnitude=3.5)])      # a little small
     assert weak.category == em.POSSIBLE and "small" in weak.explanation
+    assert em.match_event(T0 + p, 0.0, 0.0, [catalogue(magnitude=1.5)]) == []   # far too small
     (unknown,) = em.match_event(T0 + p, 0.0, 0.0, [catalogue(magnitude=None, depth_km=None)])
     assert unknown.category == em.POSSIBLE
     assert em.match_event(T0 - 100, 0.0, 0.0, [catalogue()]) == []

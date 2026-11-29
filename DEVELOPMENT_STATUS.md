@@ -71,7 +71,8 @@ person. Debian and Linux desktop environments not tried by hand.
 ## Known issues and limitations
 
 * No automated test uses recorded data from a real instrument.
-* "Possible match" is listed even when the catalogue magnitude is implausibly small for the distance.
+* The size-versus-distance screen for USGS matches is a rough rule, not tuned on real detections; matches can
+  still be coincidences, and a real weak one can be left out.
 * Physical units are a nominal flat-band conversion; no instrument-response removal; no magnitudes.
 * UDP loss cannot be repaired; SeedLink resumes only what the server still holds.
 * The live drum starts empty after a restart (replay recordings to see older data).

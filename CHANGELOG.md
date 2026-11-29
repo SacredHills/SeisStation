@@ -28,6 +28,7 @@ sonification, USGS catalogue, maps and tentative matching, settings, Windows and
 * Earthquake list: all magnitudes by default, checked every minute, with a Check now button; failed
   updates are now shown under the map.
 * A selected earthquake can be unselected.
+* Detections are no longer matched to earthquakes far too small for their distance, including old matches.
 * Any live station can be shown on the main waveform, spectrogram and drum.
 * Fault lines checkbox on the map (GEM Global Active Faults, CC BY-SA 4.0).
 * Fixed estimated wave circles looking solid on the basic map.

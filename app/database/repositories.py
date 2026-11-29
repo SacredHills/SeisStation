@@ -186,6 +186,14 @@ class AssociationRepository(Repository):
                 [(event_id, m.usgs_id, m.category, m.score, m.distance_km, m.predicted_p, m.explanation)
                  for m in matches])
 
+    def all(self) -> list[dict]:
+        return [dict(r) for r in self.db.query("SELECT * FROM associations")]
+
+    def remove(self, pairs) -> None:
+        """Delete the given (event_id, usgs_id) associations."""
+        with self.db.transaction() as conn:
+            conn.executemany("DELETE FROM associations WHERE event_id=? AND usgs_id=?", list(pairs))
+
     def for_event(self, event_id: int) -> list[dict]:
         return [dict(r) for r in self.db.query(
             "SELECT * FROM associations WHERE event_id=? ORDER BY score DESC", (event_id,))]

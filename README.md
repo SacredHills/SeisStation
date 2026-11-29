@@ -114,9 +114,9 @@ The app detects sudden signals on your station, records them, and compares them 
 On **Earthquake Events** you can open a detection, view its waveform, spectrogram or drum replay, add a review
 status and notes, export it, or delete it.
 
-**Matches are tentative.** A "Potential match" or "Possible match" means the timing fits. Many "Possible
-match" entries are coincidences, especially small earthquakes very far away; open the details to check
-distance and size. A detection is not a confirmed earthquake, and no magnitude is calculated from your data.
+**Matches are tentative.** A "Potential match" or "Possible match" means the timing fits and the earthquake is
+not far too small to reach you. Some are still coincidences; open the details to check distance and size. A
+detection is not a confirmed earthquake, and no magnitude is calculated from your data.
 
 Adjust the trigger in **Settings → Earthquake Detection** if traffic or footsteps set it off. Alert sounds,
 pop-ups and quiet hours are in **Settings → Alerts**.

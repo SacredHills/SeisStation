@@ -4,9 +4,12 @@ Expected P and S arrival times come from ObsPy TauP with the IASP91 model. A
 candidate is a *Potential match* when the detection starts within the P arrival
 tolerance and the magnitude is plausible at that distance; a *Possible match*
 when it merely falls in the wider P-to-S window. Neither is a confirmation.
+An earthquake far too small to be felt that far away is not listed at all,
+however well its timing agrees.
 
 The plausibility rule  M >= 1.7*log10(distance_km) - 0.5  is a rough screening
 heuristic for a small ground-coupled sensor, not a detection-threshold model.
+Quakes up to ``TOO_SMALL_MARGIN`` below it can still be a *Possible match*.
 """
 from __future__ import annotations
 
@@ -21,6 +24,7 @@ POTENTIAL, POSSIBLE, NONE = "Potential match", "Possible match", "No match found
 P_PHASES = ["p", "P", "Pn", "Pg", "Pdiff", "PKP", "PKIKP"]
 S_PHASES = ["s", "S", "Sn", "Sg", "Sdiff", "SKS", "SKIKS"]
 MAX_TRAVEL = 2000.0
+TOO_SMALL_MARGIN = 1.0       # magnitude units below the plausibility rule
 
 
 @dataclass
@@ -49,10 +53,19 @@ def travel_times(distance_deg: float, depth_km: float) -> tuple[float | None, fl
     return p, s
 
 
+def _needed(distance_km: float) -> float:
+    return 1.7 * math.log10(max(distance_km, 10.0)) - 0.5
+
+
 def plausible(magnitude: float | None, distance_km: float) -> bool | None:
     if magnitude is None:
         return None
-    return magnitude >= 1.7 * math.log10(max(distance_km, 10.0)) - 0.5
+    return magnitude >= _needed(distance_km)
+
+
+def too_small(magnitude: float | None, distance_km: float) -> bool:
+    """True when the quake cannot sensibly explain a signal at this distance."""
+    return magnitude is not None and magnitude < _needed(distance_km) - TOO_SMALL_MARGIN
 
 
 def match_event(start: float, latitude: float, longitude: float, candidates: list[UsgsEvent], *,
@@ -66,6 +79,8 @@ def match_event(start: float, latitude: float, longitude: float, candidates: lis
         distance = haversine_km(latitude, longitude, quake.latitude, quake.longitude)
         if distance > max_distance_km or lead > distance / 3.0 + extra + 60:
             continue  # too slow for any body wave
+        if too_small(quake.magnitude, distance):
+            continue
         depth = min(max(quake.depth_km or 10.0, 0.0), 700.0)
         p, s = travel_times(round(distance / KM_PER_DEGREE, 2), round(depth, 0))
         if p is None:

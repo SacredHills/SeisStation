@@ -134,7 +134,9 @@ older data.
 * **Alert history**.
 
 "Potential match" means the trigger time agrees with the predicted P arrival and the magnitude is plausible
-at that distance; "Possible match" is weaker. Neither is a confirmation.
+at that distance; "Possible match" is weaker. Neither is a confirmation. Earthquakes far too small to be felt
+at their distance are not listed (a rough rule: at 100 km about magnitude 1.9 or more, at 1,000 km 3.6, at
+10,000 km 5.3).
 
 ## Detection and alerts
 

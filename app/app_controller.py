@@ -68,6 +68,7 @@ class AppController:
         self.settings.subscribe(self._settings_changed)
         self.show_station(self.repos.preferences.get("ui.main_station", ""))
         self.recorder.recover()
+        self._drop_implausible_matches()
         self._closed = False
 
     # ---- events to the user interface (called from worker threads) -------
@@ -317,6 +318,20 @@ class AppController:
             self.repos.associations.replace(event_id, matches)
         self.publish("matches", event_id)
         return matches
+
+    def _drop_implausible_matches(self) -> None:
+        """Earlier versions also stored matches with quakes too small for their distance."""
+        quakes: dict = {}
+        stale = []
+        for row in self.repos.associations.all():
+            key = row["usgs_id"]
+            if key not in quakes:
+                quakes[key] = self.repos.usgs.get(key)
+            if quakes[key] and event_matcher.too_small(quakes[key].magnitude, row["distance_km"]):
+                stale.append((row["event_id"], key))
+        if stale:
+            self.repos.associations.remove(stale)
+            log.info("Removed %d USGS matches with quakes too small for their distance", len(stale))
 
     def request_match(self, event_id: int) -> None:
         self._match_queue.put((event_id, True))

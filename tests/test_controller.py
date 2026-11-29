@@ -7,6 +7,7 @@ import numpy as np
 from app.acquisition.simulation import SyntheticGenerator
 from app.acquisition.udp_parser import format_packet
 from app.app_controller import AppController
+from app.models.seismic_event import SeismicEvent
 from app.models.usgs_event import UsgsEvent
 from app.processing import event_matcher
 from app.recording.recording_manager import load_info
@@ -57,3 +58,21 @@ def test_full_pipeline_over_udp(tmp_path):
         controller.shutdown()
     continuous = load_files(sorted((controller.settings.recordings_dir() / "continuous").rglob("*.mseed")))
     assert sum(s.npts for s in continuous) == 12000
+
+
+def test_old_matches_with_tiny_distant_quakes_are_removed_at_start(tmp_path):
+    first = AppController(home=tmp_path / "app")
+    first.repos.usgs.upsert([UsgsEvent("tiny", 1000.0, 61.0, -151.0, 10.0, 1.6),
+                             UsgsEvent("near", 1000.0, 34.0, -118.0, 10.0, 4.1)])
+    match = event_matcher.Match
+    event = SeismicEvent(None, "AM.R0000.00.EHZ", 1030.0, 1040.0)
+    first.repos.events.save(event)
+    first.repos.associations.replace(event.id, [
+        match("tiny", event_matcher.POSSIBLE, 0.2, 3500.0, 1500.0, None, ""),
+        match("near", event_matcher.POTENTIAL, 0.9, 200.0, 1030.0, None, "")])
+    first.shutdown()
+    again = AppController(home=tmp_path / "app")
+    try:
+        assert [m["usgs_id"] for m in again.repos.associations.for_event(event.id)] == ["near"]
+    finally:
+        again.shutdown()
