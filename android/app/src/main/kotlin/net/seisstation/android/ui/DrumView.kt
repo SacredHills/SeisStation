@@ -101,7 +101,8 @@ private fun FlatDrum(engine: Engine, modifier: Modifier) {
         // the newest row sits at the bottom; earlier rows keep their places above it
         for (i in 0 until rows) {
             val y = (i + 0.5f) * rowHeight
-            drawLine(Ruling, Offset(margin, y), Offset(size.width, y))
+            drawLine(Ruling.copy(alpha = settings.drum.gridOpacity.toFloat()), Offset(margin, y),
+                Offset(size.width, y))
             val start = last - (rows - 1 - i) * current.rowSeconds.toDouble()
             if (rowHeight > 12.sp.toPx() || i % 2 == (rows - 1) % 2) {
                 drawText(measurer, hourMinute(start), Offset(6f, y - 7.sp.toPx()), text)

@@ -1,6 +1,15 @@
 package net.seisstation.android.ui
 
+import android.app.Activity
 import android.content.res.Configuration
+import android.os.Build
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -47,6 +56,7 @@ private enum class Tab(val label: String, val icon: Int) {
     LIVE("Live", R.drawable.ic_live),
     DRUM("Drum", R.drawable.ic_drum),
     QUAKES("Quakes", R.drawable.ic_quakes),
+    MAP("Map", R.drawable.ic_quakes),
     STATIONS("Stations", R.drawable.ic_stations),
     SETTINGS("Settings", R.drawable.ic_settings),
 }
@@ -56,7 +66,7 @@ private enum class Tab(val label: String, val icon: Int) {
 fun AppRoot(engine: Engine) {
     SeisTheme {
         val tablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
-        val tabs = if (tablet) listOf(Tab.DASHBOARD, Tab.STATIONS, Tab.SETTINGS)
+        val tabs = if (tablet) listOf(Tab.DASHBOARD, Tab.DRUM, Tab.MAP, Tab.STATIONS, Tab.SETTINGS)
         else listOf(Tab.LIVE, Tab.DRUM, Tab.QUAKES, Tab.STATIONS, Tab.SETTINGS)
         var chosen by rememberSaveable { mutableStateOf(tabs.first()) }
         val tab = if (chosen in tabs) chosen else tabs.first()
@@ -66,10 +76,15 @@ fun AppRoot(engine: Engine) {
         val home = tabs.first()
         val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
+        var full by rememberSaveable { mutableStateOf(false) }
+        SystemBars(hidden = full)
+        BackHandler(enabled = full) { full = false }
+
+        CompositionLocalProvider(LocalFullScreen provides FullScreen(full) { full = it }) {
         Scaffold(
             containerColor = Background,
             bottomBar = {
-                if (!tablet) NavigationBar(containerColor = Panel) {
+                if (!tablet && !full) NavigationBar(containerColor = Panel) {
                     tabs.forEach { t ->
                         NavigationBarItem(
                             selected = tab == t, onClick = { chosen = t },
@@ -83,17 +98,18 @@ fun AppRoot(engine: Engine) {
             Box(Modifier.fillMaxSize().padding(padding)) {
                 Row(Modifier.fillMaxSize()) {
                     // the side bar can be folded away to give the screen its width
-                    if (tablet && settings.railCollapsed) Box(
+                    if (tablet && !full && settings.railCollapsed) Box(
                         Modifier.fillMaxHeight().width(28.dp).background(Panel)
                             .clickable { engine.change { it.copy(railCollapsed = false) } }
                             .semantics { contentDescription = "Show side bar" },
                         contentAlignment = Alignment.TopCenter,
                     ) { Text("»", fontSize = 22.sp, color = Accent, modifier = Modifier.padding(top = 12.dp)) }
-                    if (tablet && !settings.railCollapsed) NavigationRail(containerColor = Panel) {
+                    if (tablet && !full && !settings.railCollapsed) NavigationRail(containerColor = Panel) {
                         TextButton(
                             onClick = { engine.change { it.copy(railCollapsed = true) } },
                             modifier = Modifier.semantics { contentDescription = "Hide side bar" },
                         ) { Text("«", fontSize = 22.sp) }
+                        FullScreenButton()
                         tabs.forEach { t ->
                             NavigationRailItem(
                                 selected = tab == t, onClick = { chosen = t },
@@ -128,13 +144,15 @@ fun AppRoot(engine: Engine) {
                             }
                             Tab.QUAKES -> Column(screen) {
                                 LatestQuake(engine)
-                                if (landscape) Row(Modifier.weight(1f)) {
-                                    MapPanel(engine, { chosen = Tab.LIVE }, Modifier.weight(1.2f).fillMaxHeight())
-                                    QuakeList(engine, Modifier.weight(1f).fillMaxHeight())
-                                } else {
-                                    MapPanel(engine, { chosen = Tab.LIVE }, Modifier.fillMaxWidth().weight(1f))
-                                    QuakeList(engine, Modifier.fillMaxWidth().weight(1f))
-                                }
+                                Split(engine, if (landscape) "quakesWide" else "quakes",
+                                    if (landscape) 0.545f else 0.5f, stacked = !landscape,
+                                    Modifier.fillMaxWidth().weight(1f),
+                                    { MapPanel(engine, { chosen = Tab.LIVE }, it) },
+                                    { QuakeList(engine, it) })
+                            }
+                            Tab.MAP -> Column(screen) {
+                                LatestQuake(engine)
+                                MapPanel(engine, { chosen = home }, Modifier.fillMaxWidth().weight(1f))
                             }
                             Tab.STATIONS -> StationsScreen(engine, shown, screen)
                             Tab.SETTINGS -> SettingsScreen(engine, screen)
@@ -144,7 +162,7 @@ fun AppRoot(engine: Engine) {
                 Column(Modifier.align(Alignment.TopCenter)) {
                     AlertBanner(engine, Modifier)
                     // the map already says it, so the banner is for the other screens
-                    if (tab != Tab.QUAKES && tab != Tab.DASHBOARD) PossibleBanner(engine) { e ->
+                    if (tab != Tab.QUAKES && tab != Tab.MAP && tab != Tab.DASHBOARD) PossibleBanner(engine) { e ->
                         // you asked to see it, so the map goes there even if you had moved it
                         engine.mapView.apply {
                             started = true
@@ -154,7 +172,9 @@ fun AppRoot(engine: Engine) {
                         chosen = if (tablet) Tab.DASHBOARD else Tab.QUAKES
                     }
                 }
+                if (full) FullScreenButton(Modifier.align(Alignment.TopEnd))
             }
+        }
         }
     }
 }
@@ -163,33 +183,65 @@ fun AppRoot(engine: Engine) {
 private fun Dashboard(engine: Engine, onChooseStation: () -> Unit, modifier: Modifier) {
     val settings by engine.settings.collectAsState()
     BoxWithConstraints(modifier) {
+        val traces: @Composable (Modifier) -> Unit = { m ->
+            Split(engine, "traces", 0.5f, stacked = true, m,
+                { WaveformPanel(engine, it) }, { SpectrogramPanel(engine, it) })
+        }
         val signals: @Composable (Modifier) -> Unit = { m ->
             Column(m) {
                 SourceBar(engine, onChooseStation)
-                if (settings.drumOnDashboard) DrumPanel(engine, Modifier.fillMaxWidth().weight(1.3f))
-                WaveformPanel(engine, Modifier.fillMaxWidth().weight(0.8f))
-                SpectrogramPanel(engine, Modifier.fillMaxWidth().weight(0.8f))
+                val rest = Modifier.fillMaxWidth().weight(1f)
+                if (settings.drumOnDashboard) {
+                    Split(engine, "drum", 0.45f, stacked = true, rest, { DrumPanel(engine, it) }, traces)
+                } else traces(rest)
             }
         }
+        val map: @Composable (Modifier) -> Unit = { MapPanel(engine, {}, it) }
+        val list: @Composable (Modifier) -> Unit = { QuakeList(engine, it) }
         if (maxWidth > maxHeight) {
-            Row(Modifier.fillMaxSize()) {
-                signals(Modifier.weight(1.4f).fillMaxHeight())
-                Column(Modifier.weight(1f).fillMaxHeight().padding(start = 4.dp)) {
+            Split(engine, "side", 0.58f, stacked = false, Modifier.fillMaxSize(), signals) { m ->
+                Column(m) {
                     LatestQuake(engine)
-                    MapPanel(engine, {}, Modifier.fillMaxWidth().weight(1.2f))
-                    QuakeList(engine, Modifier.fillMaxWidth().weight(1f))
+                    Split(engine, "map", 0.545f, stacked = true, Modifier.fillMaxWidth().weight(1f), map, list)
                 }
             }
         } else {
-            Column(Modifier.fillMaxSize()) {
-                signals(Modifier.weight(1.5f).fillMaxWidth())
-                LatestQuake(engine)
-                Row(Modifier.weight(1f).fillMaxWidth()) {
-                    MapPanel(engine, {}, Modifier.weight(1.2f).fillMaxHeight())
-                    QuakeList(engine, Modifier.weight(1f).fillMaxHeight())
+            Split(engine, "upright", 0.6f, stacked = true, Modifier.fillMaxSize(), signals) { m ->
+                Column(m) {
+                    LatestQuake(engine)
+                    Split(engine, "mapUpright", 0.545f, stacked = false, Modifier.fillMaxWidth().weight(1f),
+                        map, list)
                 }
             }
         }
+    }
+}
+
+/** Hides the status and navigation bars; a swipe from the edge shows them for a moment. */
+@Composable
+private fun SystemBars(hidden: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(hidden) {
+        val window = (view.context as? Activity)?.window
+        var undo = {}
+        if (hidden && window != null) {
+            if (Build.VERSION.SDK_INT >= 30) {
+                window.insetsController?.let { bars ->
+                    bars.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    bars.hide(WindowInsets.Type.systemBars())
+                    undo = { bars.show(WindowInsets.Type.systemBars()) }
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                run {
+                    val before = window.decorView.systemUiVisibility
+                    window.decorView.systemUiVisibility = before or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                        View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    undo = { window.decorView.systemUiVisibility = before }
+                }
+            }
+        }
+        onDispose { undo() }
     }
 }
 

@@ -137,6 +137,18 @@ fun DrumSettings(engine: Engine, modifier: Modifier = Modifier) {
             Entry("Trace thickness (px)", 0.5, 8.0, { it.tracePx }, { c, v -> c.copy(tracePx = v) }),
         ), "Save thickness") { new -> drum { new } }
 
+        Heading("Grid (both drums)")
+        var opacity by remember(d.gridOpacity) { mutableStateOf(d.gridOpacity.toFloat()) }
+        Text("Grid opacity %.0f%%".format(opacity * 100), color = Muted, fontSize = 13.sp)
+        // saved when you let go, so the chart is not ruled again at every step
+        Slider(
+            value = opacity,
+            onValueChange = { opacity = it },
+            onValueChangeFinished = { drum { it.copy(gridOpacity = opacity.toDouble()) } },
+            valueRange = 0f..1f,
+        )
+        Note("Fades the ruled lines only; times and labels stay as they are.")
+
         Heading("Flat drum")
         Note("Length of each line")
         ChipRow {

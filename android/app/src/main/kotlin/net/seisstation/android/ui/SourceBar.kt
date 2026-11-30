@@ -34,6 +34,8 @@ import net.seisstation.core.LinkState
 /** Which station is shown, how its connection is doing, and its channels. */
 @Composable
 fun SourceBar(engine: Engine, onChooseStation: () -> Unit, modifier: Modifier = Modifier) {
+    // full screen is for the charts alone
+    if (LocalFullScreen.current.on) return
     val settings by engine.settings.collectAsState()
     val store by engine.store.collectAsState()
     val channels by store.channels.collectAsState()
@@ -73,7 +75,8 @@ fun SourceBar(engine: Engine, onChooseStation: () -> Unit, modifier: Modifier = 
             val behind = if (newest > 0) (now / 1000.0 - newest).toInt() else 0
             val note = if (status.state == LinkState.RECEIVING && behind >= 3) " · $behind s behind" else ""
             Text(status.message + note, color = Muted, fontSize = 13.sp, maxLines = 2,
-                overflow = TextOverflow.Ellipsis)
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            FullScreenButton()
         }
         if (channels.size > 1) {
             ChipRow {

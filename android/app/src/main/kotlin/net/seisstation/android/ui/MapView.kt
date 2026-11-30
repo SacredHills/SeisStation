@@ -361,8 +361,9 @@ fun MapPanel(engine: Engine, onStation: () -> Unit, modifier: Modifier = Modifie
                 }
                 for (source in currentSources) drawWaves(source, clock.value, ::screen)
             }
+            if (!LocalFullScreen.current.on) FullScreenButton(Modifier.align(Alignment.TopEnd))
             val recent = detection.estimates.filter { second - it.updated < NOTICE_SECONDS }.takeLast(2)
-            Column(Modifier.align(Alignment.TopStart).padding(6.dp)) {
+            Column(Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 6.dp, end = 52.dp)) {
                 for (e in recent) {
                     Text(
                         "Possible earthquake near %.2f, %.2f at %s · automatic estimate from %d stations, unconfirmed"

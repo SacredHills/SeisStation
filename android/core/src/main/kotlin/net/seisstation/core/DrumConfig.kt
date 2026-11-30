@@ -34,6 +34,8 @@ data class DrumConfig(
     val tracePx: Double = 2.2,
     /** ARGB colour of the trace; 0 for the usual inks. */
     val traceColor: Int = 0,
+    /** How strongly the ruled grid shows, from 0 (hidden) to 1; the lettering is not affected. */
+    val gridOpacity: Double = 1.0,
 ) {
     /** The same settings with every value inside the range the desktop program accepts. */
     fun limited(): DrumConfig {
@@ -54,6 +56,7 @@ data class DrumConfig(
             gridMajorSeconds = gridMajorSeconds.within(0.5, 3600.0, 10.0),
             gridAxialMm = gridAxialMm.within(1.0, 100.0, 5.0),
             tracePx = tracePx.within(0.5, 8.0, 2.2),
+            gridOpacity = gridOpacity.within(0.0, 1.0, 1.0),
         )
     }
 

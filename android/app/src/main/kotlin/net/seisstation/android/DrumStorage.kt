@@ -27,6 +27,7 @@ object DrumStorage {
         put("gridAxialMm", c.gridAxialMm)
         put("tracePx", c.tracePx)
         put("traceColor", c.traceColor)
+        put("gridOpacity", c.gridOpacity)
     }.toString()
 
     fun readConfig(text: String?, otherwise: DrumConfig): DrumConfig {
@@ -51,6 +52,7 @@ object DrumStorage {
             j.optDouble("gridAxialMm", d.gridAxialMm),
             j.optDouble("tracePx", d.tracePx),
             j.optInt("traceColor", d.traceColor),
+            j.optDouble("gridOpacity", d.gridOpacity),
         ).limited()
     }
 

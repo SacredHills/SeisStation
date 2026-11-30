@@ -40,6 +40,9 @@ class DrumPaper(largest: Int, val circumferenceMm: Double, val widthMm: Double) 
     }
     private val clock = SimpleDateFormat("HH:mm:ss", Locale.US)
 
+    /** The sheet the drum is on, once it has one: its rows are labelled with their times. */
+    private var sheet: Long? = null
+
     /** Which part of the image changed in the last [update]; null if nothing did. */
     var changed: Rect? = null
         private set
@@ -54,6 +57,7 @@ class DrumPaper(largest: Int, val circumferenceMm: Double, val widthMm: Double) 
             // the first channel keeps what was asked of the new paper
             if (this.source != null) tape.restart()
             this.source = source
+            sheet = null
             blank = true
         }
         if (wanted != config) {
@@ -62,9 +66,10 @@ class DrumPaper(largest: Int, val circumferenceMm: Double, val widthMm: Double) 
         }
         val result = tape.update(buffer, wanted, calibration, gain, low, high)
         if (result.newSheet) {
-            drawGrid(tape.geometry.sheet(result.time))
+            sheet = tape.geometry.sheet(result.time)
+            drawGrid(sheet)
         } else if (blank) {
-            drawGrid(null)
+            drawGrid(sheet)
             tape.repaint()
         }
         trace.color = if (wanted.traceColor == 0) Color.rgb(16, 24, 40) else wanted.traceColor
@@ -87,6 +92,8 @@ class DrumPaper(largest: Int, val circumferenceMm: Double, val widthMm: Double) 
         val geometry = tape.geometry
         val period = geometry.period
         canvas.drawColor(Color.rgb(243, 237, 221))
+        minor.alpha = (105 * config.gridOpacity).toInt()
+        major.alpha = (190 * config.gridOpacity).toInt()
         // lines across the paper at set times; too dense a spacing is left out
         for ((step, paint) in listOf(config.gridMinorSeconds to minor, config.gridMajorSeconds to major)) {
             if (step / period * width < 4) continue

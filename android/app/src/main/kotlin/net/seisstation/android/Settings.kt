@@ -58,6 +58,8 @@ data class Settings(
     val shakeModel: String = "RS1D V7+",
     val palette: String = "Inferno",
     val railCollapsed: Boolean = false,
+    /** Where the dividers were dragged to: the first part's share of the room. */
+    val splits: Map<String, Float> = emptyMap(),
     /** The station shown on the main views; null for your own Shake. */
     val station: RemoteStation? = null,
 ) {
@@ -112,6 +114,7 @@ data class Settings(
             putString("shakeModel", shakeModel)
             putString("palette", palette)
             putBoolean("railCollapsed", railCollapsed)
+            putString("splits", splits.entries.joinToString(";") { "${it.key}=${it.value}" })
             putString("station", station?.let {
                 listOf(it.network, it.code, it.location, it.channel, it.latitude, it.longitude, it.distanceKm)
                     .joinToString("|")
@@ -182,6 +185,10 @@ data class Settings(
                 shakeModel = p.getString("shakeModel", d.shakeModel) ?: d.shakeModel,
                 palette = p.getString("palette", d.palette) ?: d.palette,
                 railCollapsed = p.getBoolean("railCollapsed", d.railCollapsed),
+                splits = p.getString("splits", "").orEmpty().split(";").mapNotNull { entry ->
+                    val value = entry.substringAfter("=", "").toFloatOrNull()
+                    if (value == null) null else entry.substringBefore("=") to value
+                }.toMap(),
                 station = station,
             )
         }

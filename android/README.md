@@ -17,7 +17,8 @@ be on.
 - **Alerts:** optional notifications for new earthquakes.
 
 Phones show one of these per tab. Tablets show the drum, waveform, spectrogram, map and list together on
-one dashboard. Android 8.0 or newer is needed.
+one dashboard, and have **Drum** and **Map** tabs in the side bar that give the whole screen to one of
+them. Android 8.0 or newer is needed.
 
 ## Install
 
@@ -78,6 +79,12 @@ you left it. **Follow** above the map (or the switch in **Settings, General**) t
 earthquake off or on. Moving the map yourself also pauses following until you press **Latest** or
 **Follow**.
 **Settings, General** has the spectrogram colours, including **Rainbow**.
+
+- **Full screen:** press **⛶** (side bar, station line or map corner). The tabs, station line and system
+  bars go away; **✕** or the Back button brings them back.
+- **Dividers:** drag the grey bars to give the map, drum or traces more room (dashboard and Quakes tab).
+  Double tap a bar to put it back. The places are saved.
+- **Grid opacity:** **Settings, Drum** fades the ruled lines of both drums; the lettering stays.
 
 ## Limits
 
