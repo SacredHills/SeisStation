@@ -263,7 +263,8 @@ def main(apk):
     open_tab("Drum")
     area("3D drum")
     absent("Front", "Angle", "New sheet", "Fill with earlier data", "3D")
-    need("3D drum", "paper", PAPER_3D, 0.5, 60, 30, 0.4)
+    # the sheet was filled with history, so a good part of the middle is ink and ruling
+    need("3D drum", "paper", PAPER_3D, 0.2, 60, 30, 0.4)
     need("3D drum", "trace", DARK_INK, 0.01, 90, 90, 0.4)
     front = share("3D drum", PAPER_3D, 30)
     # turn it with a finger; it must stay turned after looking at something else
