@@ -288,6 +288,12 @@ def main(apk):
     steady("3D drum", PAPER_3D, 30, turned, "drum view", 0.02)
     alive()
 
+    # put the view back, so that later checks see the paper again
+    settings_page("Drum")
+    tap(scroll_to("Reset the view", up=True))
+    open_tab("Drum")
+    need("3D drum", "paper after resetting the view", PAPER_3D, front - 0.04, 30, 30)
+
     print("rainbow spectrogram")
     settings_page("General")
     tap(scroll_to("Rainbow"))
