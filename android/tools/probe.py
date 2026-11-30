@@ -32,32 +32,16 @@ def stamp(m):
     return f"{t.year},{t.month},{t.day},{t.hour},{t.minute},{t.second}"
 one = ["STATION PASC CI", "SELECT 00BHZ.D"]
 print("now", now)
-import re, urllib.request, gzip
-def info(what):
-    s = socket.create_connection(("rtserve.earthscope.org", 18000), timeout=60)
-    f = s.makefile("rb"); t = time.time()
-    s.sendall(b"HELLO\r\n"); f.readline(); f.readline()
-    s.sendall(f"INFO {what}\r\n".encode())
-    xml = bytearray(); packets = 0
-    while True:
-        head = f.read(8)
-        if not head.startswith(b"SLINFO"): print("other", head); break
-        rec = f.read(512); packets += 1
-        off = int.from_bytes(rec[44:46], "big"); n = int.from_bytes(rec[30:32], "big")
-        xml += rec[off:off+n]
-        if head[7:8] != b"*": break
-    text = xml.decode("ascii", "replace")
-    print(what, packets, "packets", len(text), "chars", round(time.time()-t, 1), "s")
-    print(text[:900])
-    for code in ("SSS", "RVR", "PASC", "ADO"):
-        m = re.search(r'<station[^>]*name="%s"[^>]*network="CI".*?(</station>|/>)' % code, text, re.S)
-        print(code, m.group(0)[:700] if m else None)
-    print("stations", text.count("<station "), "CI", len(re.findall(r'network="CI"', text)))
-info("STATIONS")
-info("STREAMS")
-for url in ("http://rtserve.earthscope.org:18000/streamids?match=CI_PASC", "http://rtserve.earthscope.org:18000/streams?match=CI_PASC",
-            "http://rtserve.earthscope.org/streamids?match=CI_PASC"):
+import urllib.request, gzip
+for url in ("https://rtserve.earthscope.org/streams?match=CI_PASC", "https://rtserve.earthscope.org:18000/streams?match=CI_PASC",
+            "https://rtserve.earthscope.org/streams?match=_%5BHBES%5D_H_Z%2F", "http://rtserve.earthscope.org/streams?match=_%5BHBES%5D_H_Z%2F",
+            "https://rtserve.earthscope.org/streams?match=CI_.*_%5BHBES%5D_H_Z"):
     try:
-        r = urllib.request.urlopen(url, timeout=20); body = r.read(); print(url, r.status, len(body)); print(body[:600])
+        t = time.time()
+        r = urllib.request.urlopen(urllib.request.Request(url, headers={"Accept-Encoding": "gzip"}), timeout=25)
+        raw = r.read(); body = gzip.decompress(raw) if r.headers.get("Content-Encoding") == "gzip" else raw
+        lines = body.splitlines()
+        print(url, r.status, len(raw), len(body), len(lines), round(time.time() - t, 1)); print(lines[:4])
+        print([l for l in lines if b"CI_ADO" in l or b"CI_PASC_00_H" in l][:6])
     except Exception as e:
         print(url, e)
