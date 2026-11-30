@@ -147,7 +147,7 @@ def main(apk):
     need("map land", LAND, 0.03, 120, 12)
 
     open_tab("Stations")
-    wait_for(r"\d+ stations within", 180)
+    wait_for(r"\d+ stations streaming within", 180)
     candidates = [(t, c) for t, c in nodes() if STATION.match(t)]
     if not candidates:
         raise SystemExit("no station rows")

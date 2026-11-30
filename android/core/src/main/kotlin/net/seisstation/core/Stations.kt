@@ -25,6 +25,30 @@ object Stations {
     /** Vertical channels, most useful first: broadband, then short period. */
     val CHANNELS = listOf("HHZ", "BHZ", "EHZ", "SHZ")
 
+    /** What the live server holds right now, limited to those vertical channels (`_[HBES]_H_Z/`). */
+    const val LIVE_STREAMS = "https://$SERVER/streams?match=_%5BHBES%5D_H_Z%2F"
+
+    private const val STALE_SECONDS = 900.0
+
+    /**
+     * Names (NET.STA.LOC.CHA) of the streams with recent data, from lines such as
+     * `FDSN:CI_PASC_00_H_H_Z/MSEED <first sample time> <last sample time>`. The station service also
+     * lists stations that the live server does not carry.
+     */
+    fun parseLive(text: String, now: Double): Set<String> {
+        val live = HashSet<String>()
+        for (line in text.lineSequence()) {
+            val parts = line.trim().split(' ')
+            if (parts.size < 3 || !parts[0].startsWith("FDSN:")) continue
+            val id = parts[0].removePrefix("FDSN:").substringBefore('/').split('_')
+            if (id.size != 6) continue
+            val last = try { Instant.parse(parts.last()).epochSecond.toDouble() } catch (_: Exception) { continue }
+            if (now - last > STALE_SECONDS) continue
+            live.add("${id[0]}.${id[1]}.${id[2]}.${id[3]}${id[4]}${id[5]}")
+        }
+        return live
+    }
+
     fun url(latitude: Double, longitude: Double, radiusKm: Double, now: Double): String {
         val degrees = minOf(180.0, radiusKm / 111.195)
         val after = Instant.ofEpochSecond(now.toLong()).toString().removeSuffix("Z")
@@ -37,8 +61,11 @@ object Stations {
         )
     }
 
-    /** One vertical channel per station from the pipe separated "text" format, nearest first. */
-    fun parse(text: String, latitude: Double, longitude: Double): List<RemoteStation> {
+    /**
+     * One vertical channel per station from the pipe separated "text" format, nearest first.
+     * [live] limits the choice to those NET.STA.LOC.CHA stream names.
+     */
+    fun parse(text: String, latitude: Double, longitude: Double, live: Set<String>? = null): List<RemoteStation> {
         var columns = emptyMap<String, Int>()
         val best = HashMap<String, Pair<Int, RemoteStation>>()
         for (line in text.lineSequence()) {
@@ -57,6 +84,7 @@ object Stations {
             val network = get("network") ?: continue
             val code = get("station") ?: continue
             val location = (get("location") ?: "").replace("-", "")
+            if (live != null && "$network.$code.$location.$channel" !in live) continue
             val station = RemoteStation(network, code, location, channel, lat, lon,
                 Geo.distanceKm(latitude, longitude, lat, lon))
             val preference = when (location) { "00" -> 0; "" -> 1; else -> 2 }

@@ -246,12 +246,14 @@ class Engine(private val context: Context) {
             val result = try {
                 val list = withContext(Dispatchers.IO) {
                     val now = System.currentTimeMillis() / 1000.0
+                    val live = Stations.parseLive(Http.get(Stations.LIVE_STREAMS, 60_000), now)
+                    if (live.isEmpty()) throw java.io.IOException("the live server lists no streams")
                     Stations.parse(
                         Http.get(Stations.url(home.latitude, home.longitude, s.radiusKm, now), 90_000),
-                        home.latitude, home.longitude,
+                        home.latitude, home.longitude, live,
                     )
                 }
-                StationState(list, error = if (list.isEmpty()) "No stations within this radius" else null)
+                StationState(list, error = if (list.isEmpty()) "No stations are streaming within this radius" else null)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {

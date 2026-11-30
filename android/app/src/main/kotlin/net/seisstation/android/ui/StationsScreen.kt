@@ -49,7 +49,7 @@ fun StationsScreen(engine: Engine, onShown: () -> Unit, modifier: Modifier = Mod
             settings.home == null -> "Set your home location first: Settings, or long-press the map."
             state.loading -> "Getting the station list…"
             state.error != null -> state.error.orEmpty()
-            else -> "${state.stations.size} stations within %,.0f km (change the radius in Settings)"
+            else -> "${state.stations.size} stations streaming within %,.0f km (change the radius in Settings)"
                 .format(settings.radiusKm)
         }
         Text(note, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))

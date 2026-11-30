@@ -21,9 +21,16 @@ class LiveTest {
     @Test fun nearbyStationsDeliverDataWithHistory() {
         live()
         val now = System.currentTimeMillis() / 1000.0
-        val stations = Stations.parse(Http.get(Stations.url(34.0, -117.5, 200.0, now), 120_000), 34.0, -117.5)
-        println("EarthScope: ${stations.size} stations within 200 km")
-        assertTrue(stations.size > 10)
+        val live = Stations.parseLive(Http.get(Stations.LIVE_STREAMS, 60_000), now)
+        println("EarthScope: ${live.size} vertical streams with recent data")
+        assertTrue(live.size > 500)
+        val stations =
+            Stations.parse(Http.get(Stations.url(34.0, -117.5, 200.0, now), 120_000), 34.0, -117.5, live)
+        println("${stations.size} of them within 200 km")
+        assertTrue(stations.size >= 5)
+        // include stations without a location code, which are asked for differently
+        val asked = (stations.take(8) + stations.filter { it.location.isEmpty() }.take(4)).distinct()
+        println("asking for " + asked.joinToString { "${it.key}.${it.location}.${it.channel}" })
         val first = ConcurrentHashMap<String, Double>()
         val last = ConcurrentHashMap<String, Double>()
         val done = CountDownLatch(1)
@@ -38,12 +45,14 @@ class LiveTest {
                     last.getValue(it) - first.getValue(it) > 600 &&
                         System.currentTimeMillis() / 1000.0 - last.getValue(it) < 120
                 }
-                if (caughtUp >= 3) done.countDown()
+                // wait for every kind of request: with and without a location code
+                val ready = asked.filter { it.key in last.keys }.map { it.location.isEmpty() }.toSet()
+                if (caughtUp >= 3 && ready.containsAll(asked.map { it.location.isEmpty() })) done.countDown()
             }
 
             override fun state(state: LinkState, message: String) = println("$state $message")
         }
-        val feed = SeedLinkFeed(Stations.SERVER, Stations.PORT, stations.take(12).map { it.request }, listener, 900.0)
+        val feed = SeedLinkFeed(Stations.SERVER, Stations.PORT, asked.map { it.request }, listener, 900.0)
         feed.start()
         val ok = done.await(150, TimeUnit.SECONDS)
         feed.stop()

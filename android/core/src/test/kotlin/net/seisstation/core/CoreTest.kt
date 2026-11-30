@@ -211,6 +211,25 @@ junk line"""
         assertTrue(Stations.url(34.0, -117.0, 300.0, 0.0).contains("maxradius=2.698"))
     }
 
+    @Test fun onlyStreamingStationsAreOffered() {
+        val now = 1_796_000_000.0                    // 2026-11-30T..Z
+        val recent = java.time.Instant.ofEpochSecond(now.toLong() - 30)
+        val old = java.time.Instant.ofEpochSecond(now.toLong() - 7200)
+        val listing = """FDSN:CI_ADO__H_H_Z/MSEED $old $recent
+FDSN:CI_PASC_00_B_H_Z/MSEED $old $recent
+FDSN:CI_GONE__H_H_Z/MSEED $old $old
+rubbish"""
+        val live = Stations.parseLive(listing, now)
+        assertEquals(setOf("CI.ADO..HHZ", "CI.PASC.00.BHZ"), live)
+        val table = """#Network|Station|Location|Channel|Latitude|Longitude
+CI|ADO|--|HHZ|34.5|-117.4
+CI|PASC|00|HHZ|34.1|-118.1
+CI|PASC|00|BHZ|34.1|-118.1
+CI|SSS|--|HHZ|34.0|-117.5"""
+        val stations = Stations.parse(table, 34.0, -117.5, live)
+        assertEquals(listOf("CI.ADO" to "HHZ", "CI.PASC" to "BHZ"), stations.map { it.key to it.channel })
+    }
+
     @Test fun geography() {
         assertEquals(111.19, Geo.distanceKm(0.0, 0.0, 1.0, 0.0), 0.01)
         assertEquals(0.5, Geo.mercatorY(0.0), 1e-9)
