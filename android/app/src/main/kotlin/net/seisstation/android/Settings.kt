@@ -31,6 +31,18 @@ data class Settings(
     val drumHours: Int = 3,
     val drumGain: Float = 1f,
     val sensitivityDb: Float = 0f,
+    /** Watch nearby stations for incoming waves (needs a home location). */
+    val detect: Boolean = true,
+    /** How many stations to watch; 0 for every one within the radius. */
+    val detectStations: Int = 30,
+    val detectNeeded: Int = 5,
+    val detectRatio: Double = 5.0,
+    val showWaves: Boolean = true,
+    val drum3d: Boolean = false,
+    /** Seconds per turn of the 3D drum. */
+    val drumPeriod: Int = 60,
+    val drumDown: Boolean = false,
+    val drumFollow: Boolean = false,
     /** The station shown on the main views; null for your own Shake. */
     val station: RemoteStation? = null,
 ) {
@@ -63,6 +75,15 @@ data class Settings(
             putInt("drumHours", drumHours)
             putFloat("drumGain", drumGain)
             putFloat("sensitivityDb", sensitivityDb)
+            putBoolean("detect", detect)
+            putInt("detectStations", detectStations)
+            putInt("detectNeeded", detectNeeded)
+            putString("detectRatio", detectRatio.toString())
+            putBoolean("showWaves", showWaves)
+            putBoolean("drum3d", drum3d)
+            putInt("drumPeriod", drumPeriod)
+            putBoolean("drumDown", drumDown)
+            putBoolean("drumFollow", drumFollow)
             putString("station", station?.let {
                 listOf(it.network, it.code, it.location, it.channel, it.latitude, it.longitude, it.distanceKm)
                     .joinToString("|")
@@ -110,6 +131,15 @@ data class Settings(
                 drumHours = p.getInt("drumHours", d.drumHours).coerceIn(1, 6),
                 drumGain = p.getFloat("drumGain", d.drumGain),
                 sensitivityDb = p.getFloat("sensitivityDb", d.sensitivityDb),
+                detect = p.getBoolean("detect", d.detect),
+                detectStations = p.getInt("detectStations", d.detectStations).coerceAtLeast(0),
+                detectNeeded = p.getInt("detectNeeded", d.detectNeeded).coerceIn(3, 24),
+                detectRatio = number("detectRatio", d.detectRatio),
+                showWaves = p.getBoolean("showWaves", d.showWaves),
+                drum3d = p.getBoolean("drum3d", d.drum3d),
+                drumPeriod = p.getInt("drumPeriod", d.drumPeriod).coerceIn(10, 3600),
+                drumDown = p.getBoolean("drumDown", d.drumDown),
+                drumFollow = p.getBoolean("drumFollow", d.drumFollow),
                 station = station,
             )
         }

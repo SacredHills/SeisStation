@@ -45,9 +45,37 @@ private val Ink = listOf(Color(0xFF14245C), Color(0xFF8C1D1D))
 private val Ruling = Color(0xFFCFC6AE)
 private val Label = Color(0xFF55503F)
 
-/** A flat drum chart: one line per period of time, newest at the bottom, drawn left to right. */
+/** The drum, flat like a paper chart or as a rotating 3D drum. */
 @Composable
 fun DrumPanel(engine: Engine, modifier: Modifier = Modifier) {
+    val settings by engine.settings.collectAsState()
+    if (settings.drum3d) Drum3dPanel(engine, modifier) else FlatDrumPanel(engine, modifier)
+}
+
+@Composable
+fun DrumChoice(engine: Engine) {
+    val settings by engine.settings.collectAsState()
+    Chip("Flat", !settings.drum3d) { engine.change { it.copy(drum3d = false) } }
+    Chip("3D", settings.drum3d) { engine.change { it.copy(drum3d = true) } }
+}
+
+@Composable
+fun TraceHeight(engine: Engine) {
+    val settings by engine.settings.collectAsState()
+    Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Trace height", color = Muted, fontSize = 12.sp)
+        Slider(
+            value = settings.drumGain,
+            onValueChange = { v -> engine.change { it.copy(drumGain = v) } },
+            valueRange = 0.1f..8f,
+            modifier = Modifier.weight(1f).padding(start = 12.dp),
+        )
+    }
+}
+
+/** A flat drum chart: one line per period of time, newest at the bottom, drawn left to right. */
+@Composable
+private fun FlatDrumPanel(engine: Engine, modifier: Modifier) {
     val settings by engine.settings.collectAsState()
     val store by engine.store.collectAsState()
     val channel = activeChannel(engine)
@@ -77,6 +105,7 @@ fun DrumPanel(engine: Engine, modifier: Modifier = Modifier) {
 
     Column(modifier) {
         ChipRow {
+            DrumChoice(engine)
             listOf(5, 15, 30, 60).forEach { m ->
                 Chip("$m min lines", settings.rowMinutes == m) { engine.change { it.copy(rowMinutes = m) } }
             }
@@ -85,15 +114,7 @@ fun DrumPanel(engine: Engine, modifier: Modifier = Modifier) {
             }
             Chip("Filter", settings.filterOn) { engine.change { it.copy(filterOn = !it.filterOn) } }
         }
-        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Trace height", color = Muted, fontSize = 12.sp)
-            Slider(
-                value = settings.drumGain,
-                onValueChange = { v -> engine.change { it.copy(drumGain = v) } },
-                valueRange = 0.1f..8f,
-                modifier = Modifier.weight(1f).padding(start = 12.dp),
-            )
-        }
+        TraceHeight(engine)
         val measurer = rememberTextMeasurer()
         val text = TextStyle(color = Label, fontSize = 11.sp)
         Canvas(

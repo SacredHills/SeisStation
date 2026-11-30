@@ -59,4 +59,39 @@ class LiveTest {
         for (k in last.keys.sorted()) println("$k: ${(last.getValue(k) - first.getValue(k)).toInt()} s of data")
         assertTrue("too little data", ok)
     }
+
+    /** The wave detection's connection: many stations at once, new data only. */
+    @Test fun watchedStationsStreamTogether() {
+        live()
+        val now = System.currentTimeMillis() / 1000.0
+        val streaming = Stations.parseLive(Http.get(Stations.LIVE_STREAMS, 60_000), now)
+        val near = Stations.parse(Http.get(Stations.url(34.0, -117.5, 400.0, now), 120_000), 34.0, -117.5, streaming)
+        val chosen = WaveMonitor.choose(near, 30, 400.0)
+        println("watching ${chosen.size} of ${near.size} stations")
+        val monitor = WaveMonitor(chosen)
+        val seconds = ConcurrentHashMap<String, Double>()
+        val records = java.util.concurrent.atomic.AtomicInteger()
+        val listener = object : FeedListener {
+            override fun data(network: String, station: String, location: String, channel: String,
+                              start: Double, rate: Double, samples: IntArray) {
+                records.incrementAndGet()
+                seconds.merge("$network.$station", samples.size / rate, Double::plus)
+                monitor.add("$network.$station", channel, start, rate, samples)
+            }
+
+            override fun state(state: LinkState, message: String) = println("$state $message")
+        }
+        val feed = SeedLinkFeed(Stations.SERVER, Stations.PORT, chosen.map { it.request }, listener, 0.0)
+        feed.start()
+        var estimates = 0
+        repeat(150) {
+            Thread.sleep(1000)
+            estimates += monitor.tick().size
+        }
+        feed.stop()
+        val activity = monitor.activity().values.groupingBy { it }.eachCount()
+        println("${seconds.size} stations sent data; $activity; $estimates estimates")
+        println("${records.get()} records in 150 s, about ${records.get() * 520 * 24 / 1_000_000.0} MB per hour")
+        assertTrue("too few stations", seconds.size >= chosen.size * 2 / 3)
+    }
 }

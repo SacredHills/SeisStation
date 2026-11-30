@@ -92,19 +92,21 @@ def area(name):
     raise SystemExit(f"no {name!r} on screen")
 
 
-def share(name, colour, tolerance):
-    """Part of a chart's pixels close to a colour."""
-    box = area(name)
+def share(name, colour, tolerance, middle=1.0):
+    """Part of a chart's pixels (or of its middle) close to a colour."""
+    x0, y0, x1, y1 = area(name)
+    dx, dy = int((x1 - x0) * (1 - middle) / 2), int((y1 - y0) * (1 - middle) / 2)
+    box = (x0 + dx, y0 + dy, x1 - dx, y1 - dy)
     image = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p", binary=True))).convert("RGB").crop(box)
     r, g, b = colour
     hits = sum(1 for p in image.getdata() if abs(p[0] - r) + abs(p[1] - g) + abs(p[2] - b) <= tolerance)
     return hits / max(1, image.width * image.height)
 
 
-def need(name, what, colour, least, seconds=60, tolerance=45):
+def need(name, what, colour, least, seconds=60, tolerance=45, middle=1.0):
     deadline = time.time() + seconds
     while True:
-        got = share(name, colour, tolerance)
+        got = share(name, colour, tolerance, middle)
         if got >= least:
             print(f"  {what}: {got:.2%} of the {name.lower()}")
             return
@@ -114,6 +116,26 @@ def need(name, what, colour, least, seconds=60, tolerance=45):
 
 
 WAVE, PAPER, INK, LAND, SPECTRUM = (90, 169, 255), (242, 236, 221), (20, 36, 92), (29, 36, 48), (74, 12, 107)
+
+
+def chip(label):
+    """Taps a control in a row that may have to be scrolled sideways to reach it."""
+    for _ in range(6):
+        found = [(t, c) for t, c in nodes() if t == label]
+        if found:
+            tap(found[0][1])
+            return
+        row = [c for t, c in nodes() if t in ("Follow needle", "Angle", "1 min/turn", "Filter", "5 min", "Front")]
+        if not row:
+            break
+        y = max(row, key=lambda c: c[1])[1] if label.startswith(("Fill", "New")) else row[0][1]
+        width = int(re.findall(r"(\d+)x\d+", adb("shell", "wm", "size"))[-1])
+        adb("shell", "input", "swipe", str(int(width * 0.85)), str(y), str(int(width * 0.15)), str(y), "400")
+        time.sleep(2)
+    raise SystemExit(f"cannot reach {label!r}")
+
+
+PAPER_3D, DARK_INK = (243, 237, 221), (16, 24, 40)
 
 
 def start():
@@ -185,11 +207,38 @@ def main(apk):
     need("Drum chart", "paper", PAPER, 0.4, 60, 12)
     need("Drum chart", "trace", INK, 0.003, 60, 60)
 
+    print("3D drum")
+    chip("3D")
+    area("3D drum")
+    chip("Front")
+    need("3D drum", "paper", PAPER_3D, 0.5, 60, 30, 0.4)
+    chip("Fill with earlier data")
+    need("3D drum", "trace", DARK_INK, 0.01, 90, 90, 0.4)
+    time.sleep(5)
+    alive()
+    # turn it with a finger, change view and speed
+    x0, y0, x1, y1 = area("3D drum")
+    adb("shell", "input", "swipe", str((x0 + x1) // 2), str((y0 + y1) // 2), str(x0 + 40), str(y0 + 40), "600")
+    open_tab("Live")
+    open_tab("Drum")
+    area("3D drum")
+    alive()
+
+    print("watching for waves")
+    open_tab("Quakes")
+    wait_for(r"Watching \d+ stations, [1-9]\d* sending data", 180)
+    seen = [t for t, _ in nodes() if "P wave" in t or "Possible earthquake" in t]
+    print(f"  waves on the map at this moment: {seen or 'none'}")
+    need("Earthquake map", "land", LAND, 0.03, 90, 12)
+    open_tab("Drum")
+
     print("away and back")
     adb("shell", "input", "keyevent", "KEYCODE_HOME")
     time.sleep(8)
     start()
-    need("Drum chart", "trace", INK, 0.003, 90, 60)
+    area("3D drum")
+    need("3D drum", "paper", PAPER_3D, 0.15, 90, 30, 0.6)
+    alive()
 
     print("phone on its side")
     adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
@@ -199,7 +248,16 @@ def main(apk):
         open_tab(tab)
         time.sleep(3)
         alive()
+    open_tab("Drum")
+    adb("shell", "settings", "put", "system", "user_rotation", "1")
+    time.sleep(5)
+    area("3D drum")
+    alive()
     adb("shell", "settings", "put", "system", "user_rotation", "0")
+    time.sleep(5)
+    chip("Flat")
+    need("Drum chart", "trace", INK, 0.003, 90, 60)
+    open_tab("Live")
 
     print("tablet")
     adb("shell", "wm", "size", "2560x1600")

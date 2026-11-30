@@ -6,7 +6,11 @@ be on.
 ## What it does
 
 - **Live:** waveform and spectrogram of your Raspberry Shake, or of a professional station near you.
-- **Drum:** a flat drum chart. Each line is 5, 15, 30 or 60 minutes, the newest at the bottom.
+- **Drum:** a flat drum chart (lines of 5, 15, 30 or 60 minutes, the newest at the bottom) or a rotating
+  **3D drum** with its pen. Drag to turn it, use two fingers to move it, pinch to zoom.
+- **Incoming waves:** the app watches stations near home. When enough of them move at the right times it
+  marks a **possible earthquake** and draws the expected P and S wave fronts spreading on the map. Recent
+  USGS earthquakes get circles too.
 - **Quakes:** the latest earthquake in large letters, a map, and the last 24 hours from USGS. The newest
   quake blinks on the map. Optional fault lines, station markers and radius circle.
 - **Stations:** stations streaming right now within your radius, from EarthScope. Tap one to watch it.
@@ -36,6 +40,29 @@ first (its settings are lost).
    port the app shows.
 3. **Alerts:** switch them on and allow notifications.
 
+## Incoming waves
+
+Detection is on once a home location is set (Settings, **Incoming wave detection**). It watches up to 30
+stations within the local radius (0 means all of them), plus the vertical channel of your Shake.
+
+- **Dashed** circles belong to the app's own estimate; **solid** circles to earthquakes USGS has reported
+  (magnitude 2.5 and up, or near home, from the last 10 minutes).
+- The circles show where a wave front should be by now according to a standard Earth model (IASP91). They
+  are predictions, not measurements.
+- A station triangle turns red when it triggers and grey when it sends nothing.
+- An estimate is automatic and **unconfirmed**. It has no magnitude, can be false (noise, blasts) and can
+  miss events, especially small ones or ones far outside the watched area. It needs several stations to be
+  reached by the waves first, so it appears some tens of seconds after an earthquake starts.
+- The defaults (5 stations, trigger ratio 5) are the desktop program's. Raise them if you see false ones.
+- Watching streams data the whole time the app is open, which matters on mobile data.
+
+## 3D drum
+
+Choose **3D** on the Drum tab. A new sheet starts at the left edge when data arrive, one turn per minute,
+5 minutes or 15 minutes. **Fill with earlier data** draws what the app already holds onto the sheet. The
+pen writes only where there are data. The sheet is kept while you use other tabs, and starts again if the
+app is closed.
+
 ## Limits
 
 - Data are collected only while the app is on screen. When opened, it asks the server for the hours the
@@ -43,8 +70,8 @@ first (its settings are lost).
 - While the app is closed, alerts check about every 15 minutes and Android may delay that. This is not an
   early warning system.
 - Amplitudes are raw counts.
-- Not in this version (the desktop program has them): the 3D drum, local event detection, wave circles,
-  recording, export and audio.
+- Not in this version (the desktop program has them): recording, export and audio.
+- Detection runs only while the app is on screen and sends no notification when it is closed.
 - Some phones block connections between Wi-Fi devices ("guest" or "isolated" networks). The Shake cannot
   be reached there.
 
@@ -54,8 +81,8 @@ GitHub builds the app (`.github/workflows/android.yml`). With the Android SDK in
 
     gradle :core:test :app:assembleRelease
 
-`core/` is plain Kotlin: the data connections, miniSEED decoding, filtering, spectrogram, drum layout and
-USGS and station parsing. Its tests compare against files made by ObsPy, SciPy and the desktop program
+`core/` is plain Kotlin: the data connections, miniSEED decoding, filtering, spectrogram, drum layout,
+wave detection and USGS and station parsing. Its tests compare against files made by ObsPy, SciPy and the desktop program
 (`tools/make_fixtures.py`). `tools/smoke_test.py` installs the APK on an emulator and checks the phone and
 tablet screens with live data.
 

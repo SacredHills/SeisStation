@@ -32,14 +32,26 @@ private data class C(val re: Double, val im: Double) {
  * Gaps (NaN) are kept and restart the filter.
  */
 class Bandpass private constructor(private val sections: Array<DoubleArray>) {
+    /** Filters a whole stretch of data at once. */
     fun apply(input: FloatArray): FloatArray {
-        val out = FloatArray(input.size)
-        val z1 = DoubleArray(sections.size)
-        val z2 = DoubleArray(sections.size)
-        var running = false
-        for (n in input.indices) {
+        val stream = Stream()
+        return FloatArray(input.size) { n ->
             val value = input[n]
-            if (value.isNaN()) { out[n] = Float.NaN; running = false; continue }
+            if (value.isNaN()) { stream.reset(); Float.NaN } else stream.next(value.toDouble()).toFloat()
+        }
+    }
+
+    fun stream() = Stream()
+
+    /** Carries the filter state from one piece of a continuous signal to the next. */
+    inner class Stream {
+        private val z1 = DoubleArray(sections.size)
+        private val z2 = DoubleArray(sections.size)
+        private var running = false
+
+        fun reset() { running = false }
+
+        fun next(value: Double): Double {
             if (!running) {
                 // start in steady state at the first value to limit the transient
                 z1.fill(0.0); z2.fill(0.0)
@@ -47,7 +59,7 @@ class Bandpass private constructor(private val sections: Array<DoubleArray>) {
                 z2[0] = sections[0][2] * value
                 running = true
             }
-            var x = value.toDouble()
+            var x = value
             for (s in sections.indices) {
                 val c = sections[s]
                 val y = c[0] * x + z1[s]
@@ -55,9 +67,8 @@ class Bandpass private constructor(private val sections: Array<DoubleArray>) {
                 z2[s] = c[2] * x - c[4] * y
                 x = y
             }
-            out[n] = x.toFloat()
+            return x
         }
-        return out
     }
 
     companion object {

@@ -115,7 +115,14 @@ fun AppRoot(engine: Engine) {
                         Tab.SETTINGS -> SettingsScreen(engine, screen)
                     }
                 }
-                AlertBanner(engine, Modifier.align(Alignment.TopCenter))
+                Column(Modifier.align(Alignment.TopCenter)) {
+                    AlertBanner(engine, Modifier)
+                    // the map already says it, so the banner is for the other screens
+                    if (tab != Tab.QUAKES && tab != Tab.DASHBOARD) PossibleBanner(engine) {
+                        engine.selectedQuake.value = null
+                        chosen = if (tablet) Tab.DASHBOARD else Tab.QUAKES
+                    }
+                }
             }
         }
     }
@@ -170,5 +177,25 @@ private fun AlertBanner(engine: Engine, modifier: Modifier) {
         color = Color.White, fontSize = 16.sp,
         modifier = modifier.fillMaxWidth().background(Color(0xFFB91C1C))
             .clickable { engine.alert.value = null }.padding(14.dp),
+    )
+}
+
+/** A possible earthquake found by the watched stations; it goes away after 30 seconds. */
+@Composable
+private fun PossibleBanner(engine: Engine, onShow: () -> Unit) {
+    val estimate by engine.possible.collectAsState()
+    LaunchedEffect(estimate?.id) {
+        if (estimate != null) {
+            delay(30_000)
+            engine.possible.value = null
+        }
+    }
+    val e = estimate ?: return
+    Text(
+        "Possible earthquake near %.2f, %.2f (automatic estimate, unconfirmed). Tap to see the waves."
+            .format(e.latitude, e.longitude),
+        color = Color.White, fontSize = 15.sp,
+        modifier = Modifier.fillMaxWidth().background(Color(0xFF9F1239))
+            .clickable { engine.possible.value = null; onShow() }.padding(14.dp),
     )
 }

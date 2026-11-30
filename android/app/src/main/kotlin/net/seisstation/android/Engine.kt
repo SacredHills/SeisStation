@@ -13,7 +13,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import net.seisstation.android.drum.DrumPaper
 import net.seisstation.core.DatacastFeed
+import net.seisstation.core.Estimate
+import net.seisstation.core.StationActivity
+import net.seisstation.core.WaveMonitor
 import net.seisstation.core.Feed
 import net.seisstation.core.FeedListener
 import net.seisstation.core.Http
@@ -39,6 +43,13 @@ data class StationState(
     val stations: List<RemoteStation> = emptyList(),
     val loading: Boolean = false,
     val error: String? = null,
+)
+
+/** What the watch on nearby stations has found. Estimates are automatic and unconfirmed. */
+data class DetectionState(
+    val estimates: List<Estimate> = emptyList(),
+    val activity: Map<String, StationActivity> = emptyMap(),
+    val message: String = "",
 )
 
 /** The data received from one station, one buffer per channel. */
@@ -103,6 +114,20 @@ class Engine(private val context: Context) {
     /** Set by the list or the map; the map moves to it. */
     val selectedQuake = MutableStateFlow<String?>(null)
 
+    /** The sheet on the 3D drum, kept while you look at other screens. */
+    var drumPaper: DrumPaper? = null
+
+    val detection = MutableStateFlow(DetectionState())
+
+    /** A possible earthquake just found, for the banner. */
+    val possible = MutableStateFlow<Estimate?>(null)
+
+    @Volatile private var monitor: WaveMonitor? = null
+    private var monitorSetup = ""
+    private var monitorFeed: Feed? = null
+    private var monitorStatus = LinkStatus()
+    private var watching: Job? = null
+
     private var shakeFeed: Feed? = null
     private var stationFeed: Feed? = null
     private var polling: Job? = null
@@ -120,11 +145,21 @@ class Engine(private val context: Context) {
             }
         }
         if (stations.value.stations.isEmpty() && settings.value.home != null) loadStations()
+        updateMonitor()
+        watching = scope.launch {
+            while (isActive) {
+                watch()
+                delay(1000)
+            }
+        }
     }
 
     fun stop() {
         active = false
         polling?.cancel()
+        watching?.cancel()
+        monitorFeed?.stop(); monitorFeed = null
+        monitorStatus = LinkStatus()
         shakeFeed?.stop(); shakeFeed = null
         stationFeed?.stop(); stationFeed = null
         shakeStatus.value = LinkStatus()
@@ -160,6 +195,76 @@ class Engine(private val context: Context) {
             stations.value = StationState()
             if (active && new.home != null) loadStations()
         }
+        updateMonitor()
+    }
+
+    /** Starts, replaces or ends the watch on nearby stations to match the settings and station list. */
+    private fun updateMonitor() {
+        val s = settings.value
+        val list = stations.value.stations
+        val chosen = if (s.detect && s.home != null) WaveMonitor.choose(list, s.detectStations, s.radiusKm)
+        else emptyList()
+        val setup = if (chosen.isEmpty()) "" else
+            "${s.detectRatio} ${s.detectNeeded} ${s.home} " + chosen.joinToString { it.key + it.channel }
+        if (setup != monitorSetup) {
+            monitorSetup = setup
+            monitorFeed?.stop(); monitorFeed = null
+            monitorStatus = LinkStatus()
+            // while the list is being fetched again, what was found stays on the map
+            monitor = if (chosen.isEmpty()) null else WaveMonitor(chosen, s.detectRatio, s.detectNeeded)
+            possible.value = null
+        }
+        val current = monitor
+        if (active && current != null && monitorFeed == null) {
+            lateinit var feed: Feed
+            val listener = object : FeedListener {
+                override fun data(network: String, station: String, location: String, channel: String,
+                                  start: Double, rate: Double, samples: IntArray) {
+                    current.add("$network.$station", channel, start, rate, samples)
+                }
+
+                override fun state(state: LinkState, message: String) {
+                    if (monitorFeed === feed) monitorStatus = LinkStatus(state, message)
+                }
+            }
+            feed = SeedLinkFeed(Stations.SERVER, Stations.PORT, current.stations.map { it.request }, listener, 0.0)
+            monitorFeed = feed
+            feed.start()
+        }
+        if (current == null) detection.value = DetectionState(message = idleMessage())
+    }
+
+    private fun idleMessage(): String {
+        val s = settings.value
+        val list = stations.value
+        return when {
+            !s.detect -> "Wave detection is off"
+            s.home == null -> "Set your home location to watch for incoming waves"
+            list.loading -> "Finding stations to watch…"
+            else -> list.error ?: "No stations to watch"
+        }
+    }
+
+    /** One pass over the watched stations, once a second. */
+    private suspend fun watch() {
+        val current = monitor
+        if (current == null) {
+            detection.value = DetectionState(message = idleMessage())
+            return
+        }
+        val found = withContext(Dispatchers.Default) { current.tick() }
+        if (monitor !== current) return
+        val activity = current.activity()
+        val sending = activity.values.count { it != StationActivity.SILENT }
+        val needed = settings.value.detectNeeded
+        val message = when {
+            current.stations.size < needed ->
+                "Only ${current.stations.size} stations in range; $needed are needed. Try a larger radius."
+            sending == 0 -> "Watching ${current.stations.size} stations: ${monitorStatus.message.lowercase()}"
+            else -> "Watching ${current.stations.size} stations, $sending sending data"
+        }
+        detection.value = DetectionState(current.estimates(), activity, message)
+        found.lastOrNull()?.let { possible.value = it }
     }
 
     fun showStation(station: RemoteStation?) = change { it.copy(station = station) }
@@ -193,7 +298,20 @@ class Engine(private val context: Context) {
             return
         }
         lateinit var feed: Feed
-        val listener = listener(shake, shakeStatus, { shakeFeed }, { feed })
+        val store = shake
+        val show = listener(store, shakeStatus, { shakeFeed }, { feed })
+        val listener = object : FeedListener by show {
+            override fun data(network: String, station: String, location: String, channel: String,
+                              start: Double, rate: Double, samples: IntArray) {
+                show.data(network, station, location, channel, start, rate, samples)
+                // your own vertical channel helps to place the source
+                val home = settings.value.home
+                if (home != null && channel.endsWith("HZ")) {
+                    val key = if (station.isEmpty()) "own" else "$network.$station"
+                    monitor?.addHome(key, home, start, rate, samples)
+                }
+            }
+        }
         feed = if (s.shakeMode == ShakeMode.UDP) DatacastFeed(s.udpPort, listener)
         else SeedLinkFeed(s.shakeHost.trim(), s.shakePort, emptyList(), listener, historyFor(shake))
         shakeFeed = feed
@@ -261,7 +379,10 @@ class Engine(private val context: Context) {
             }
             // a changed location starts its own request, which replaces this one
             val latest = settings.value
-            if (latest.home == home && latest.radiusKm == s.radiusKm) stations.value = result
+            if (latest.home == home && latest.radiusKm == s.radiusKm) {
+                stations.value = result
+                updateMonitor()
+            }
         }
     }
 }

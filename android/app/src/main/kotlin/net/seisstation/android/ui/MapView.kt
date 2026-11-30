@@ -17,7 +17,20 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import kotlinx.coroutines.delay
+import net.seisstation.core.Estimate
+import net.seisstation.core.StationActivity
+import net.seisstation.core.TravelTimes
+import net.seisstation.core.WaveMonitor
+import kotlin.math.abs
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -101,6 +114,7 @@ fun MapPanel(engine: Engine, onStation: () -> Unit, modifier: Modifier = Modifie
     var centerY by rememberSaveable { mutableStateOf(settings.home?.let { worldY(it.latitude) } ?: WORLD * 0.42f) }
     var zoom by rememberSaveable { mutableStateOf(if (settings.home == null) 0.3f else 4.5f) }
     var followed by rememberSaveable { mutableStateOf("") }
+    var followedEstimate by rememberSaveable { mutableStateOf(0) }
     var mapSize by remember { mutableStateOf(IntSize.Zero) }
     var newHome by remember { mutableStateOf<Home?>(null) }
 
@@ -125,6 +139,34 @@ fun MapPanel(engine: Engine, onStation: () -> Unit, modifier: Modifier = Modifie
         if (quake != null && quake.id != lastSelected) show(quake.latitude, quake.longitude, 5f)
         lastSelected = selected.orEmpty()
     }
+
+    // a new possible earthquake takes the view, unless you are looking at a listed one
+    val detection by engine.detection.collectAsState()
+    val latest = detection.estimates.maxByOrNull { it.updated }
+    LaunchedEffect(latest?.updated) {
+        val stamp = latest?.updated?.toInt() ?: return@LaunchedEffect
+        if (stamp != followedEstimate && System.currentTimeMillis() / 1000.0 - latest.updated < NOTICE_SECONDS) {
+            followedEstimate = stamp
+            if (selected == null) {
+                centerX = worldX(latest.longitude); centerY = worldY(latest.latitude); zoom = 4.8f
+            }
+        }
+    }
+
+    // wave fronts move all the time; the clock only runs while there is something to move
+    val reported by engine.quakes.collectAsState()
+    val sources = if (settings.showWaves)
+        waveSources(detection.estimates, reported.quakes, settings.home, settings.radiusKm) else emptyList()
+    val currentSources by rememberUpdatedState(sources)
+    // read it only while drawing; the text needs no more than whole seconds
+    val clock = produceState(System.currentTimeMillis() / 1000.0) {
+        while (true) {
+            value = System.currentTimeMillis() / 1000.0
+            delay(if (currentSources.any { it.visibleAt(value) }) 50 else 1000)
+        }
+    }
+
+    val second by remember { derivedStateOf { clock.value.toLong().toDouble() } }
 
     val blink by rememberInfiniteTransition(label = "newest").animateFloat(
         initialValue = 0f, targetValue = 1f,
@@ -153,10 +195,12 @@ fun MapPanel(engine: Engine, onStation: () -> Unit, modifier: Modifier = Modifie
             Chip("Faults", settings.showFaults) { engine.change { it.copy(showFaults = !it.showFaults) } }
             Chip("Stations", settings.showStations) { engine.change { it.copy(showStations = !it.showStations) } }
             Chip("Radius", settings.showRadius) { engine.change { it.copy(showRadius = !it.showRadius) } }
+            Chip("Waves", settings.showWaves) { engine.change { it.copy(showWaves = !it.showWaves) } }
         }
         Box(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF0E1B2C))) {
             Canvas(
-                Modifier.fillMaxSize().clipToBounds().semantics { contentDescription = "Earthquake map" }
+                Modifier.fillMaxSize().graphicsLayer().clipToBounds()
+                    .semantics { contentDescription = "Earthquake map" }
                     .onSizeChanged { mapSize = it }
                     .pointerInput(density) {
                         detectTransformGestures { centroid, pan, gestureZoom, _ ->
@@ -256,28 +300,71 @@ fun MapPanel(engine: Engine, onStation: () -> Unit, modifier: Modifier = Modifie
                     val triangle = Path().apply {
                         moveTo(p.x, p.y - r); lineTo(p.x + r, p.y + r * 0.8f); lineTo(p.x - r, p.y + r * 0.8f); close()
                     }
-                    drawPath(triangle, if (station.key == settings.station?.key) Color(0xFF4ADE80) else Color(0xFF5BC0BE))
-                    drawPath(triangle, Color.Black, style = Stroke(1.dp.toPx()))
+                    val state = detection.activity[station.key]
+                    val fill = when {
+                        state == StationActivity.TRIGGERED -> Triggered
+                        station.key == settings.station?.key -> Color(0xFF4ADE80)
+                        state == StationActivity.SILENT -> Color(0xFF6B7280)
+                        else -> Color(0xFF5BC0BE)
+                    }
+                    drawPath(triangle, fill)
+                    drawPath(triangle, if (state == StationActivity.TRIGGERED) Color.White else Color.Black,
+                        style = Stroke(1.dp.toPx()))
                 }
                 // oldest first, so the newest quakes lie on top
                 for (quake in quakes.asReversed()) {
                     val p = screen(worldX(quake.longitude), worldY(quake.latitude))
                     if (p.x < -50 || p.y < -50 || p.x > this.size.width + 50 || p.y > this.size.height + 50) continue
-                    val r = (3f + 2f * maxOf(0.0, quake.magnitude ?: 0.0).toFloat()).dp.toPx() * 0.8f
+                    val r = quakeRadius(quake)
                     drawCircle(depthColor(quake.depthKm).copy(alpha = 0.75f), r, p)
                     drawCircle(Color.Black, r, p, style = Stroke(1.dp.toPx()))
                     if (quake.id == selected) drawCircle(Color.White, r + 4.dp.toPx(), p, style = Stroke(2.5.dp.toPx()))
-                    if (quake.id == newest?.id) {
-                        // a steady ring as well, for phones with animations turned off
-                        drawCircle(Color.White, r + 2.dp.toPx(), p, style = Stroke(1.dp.toPx()))
-                        drawCircle(Color.White.copy(alpha = 1f - blink), r + blink * 18.dp.toPx(), p,
-                            style = Stroke(2.5.dp.toPx()))
-                    }
+                    // a steady ring on the newest, for phones with animations turned off
+                    if (quake.id == newest?.id) drawCircle(Color.White, r + 2.dp.toPx(), p, style = Stroke(1.dp.toPx()))
                 }
                 val credit = measurer.measure("USGS · Natural Earth · GEM faults",
                     TextStyle(color = Muted, fontSize = 9.sp))
                 drawText(credit, topLeft = Offset(this.size.width - credit.size.width - 6f,
                     this.size.height - credit.size.height - 2f))
+            }
+            // what moves is drawn on its own layer, so the map underneath is not redrawn
+            Canvas(Modifier.fillMaxSize().graphicsLayer().clipToBounds()) {
+                if (this.size.width < 60 || this.size.height < 40 || data == null) return@Canvas
+                if (newest != null) {
+                    val p = screen(worldX(newest.longitude), worldY(newest.latitude))
+                    val r = quakeRadius(newest)
+                    drawCircle(Color.White.copy(alpha = 1f - blink), r + blink * 18.dp.toPx(), p,
+                        style = Stroke(2.5.dp.toPx()))
+                }
+                for (source in currentSources) drawWaves(source, clock.value, ::screen)
+            }
+            val recent = detection.estimates.filter { second - it.updated < NOTICE_SECONDS }.takeLast(2)
+            Column(Modifier.align(Alignment.TopStart).padding(6.dp)) {
+                for (e in recent) {
+                    Text(
+                        "Possible earthquake near %.2f, %.2f at %s · automatic estimate from %d stations, unconfirmed"
+                            .format(e.latitude, e.longitude, timeOfDay(e.origin), e.stations),
+                        color = Color.White, fontSize = 12.sp,
+                        modifier = Modifier.background(Color(0xE69F1239)).padding(horizontal = 8.dp, vertical = 5.dp),
+                    )
+                }
+            }
+            Column(Modifier.align(Alignment.BottomStart).padding(start = 6.dp, end = 6.dp, bottom = 14.dp)) {
+                if (sources.any { it.visibleAt(second) }) {
+                    Text(
+                        buildAnnotatedString {
+                            withStyle(SpanStyle(color = PWave)) { append("● P wave   ") }
+                            withStyle(SpanStyle(color = SWave)) { append("● S wave\n") }
+                            append("dashed: estimate · solid: USGS report · predicted positions")
+                        },
+                        color = Color.White, fontSize = 10.sp,
+                        modifier = Modifier.background(Color(0xB30B1220)).padding(horizontal = 6.dp, vertical = 3.dp),
+                    )
+                }
+                if (detection.message.isNotEmpty()) {
+                    Text(detection.message, color = Muted, fontSize = 10.sp,
+                        modifier = Modifier.background(Color(0xB30B1220)).padding(horizontal = 6.dp, vertical = 2.dp))
+                }
             }
         }
     }
@@ -293,6 +380,68 @@ fun MapPanel(engine: Engine, onStation: () -> Unit, modifier: Modifier = Modifie
             },
             dismissButton = { TextButton(onClick = { newHome = null }) { Text("Cancel") } },
         )
+    }
+}
+
+private fun DrawScope.quakeRadius(quake: Quake): Float =
+    (3f + 2f * maxOf(0.0, quake.magnitude ?: 0.0).toFloat()).dp.toPx() * 0.8f
+
+/** Where waves started: an automatic estimate, or an earthquake reported by USGS. */
+private data class WaveSource(val latitude: Double, val longitude: Double, val origin: Double,
+                              val estimate: Boolean) {
+    fun visibleAt(now: Double): Boolean {
+        val elapsed = now - origin
+        return elapsed >= 0 && (elapsed < 60 || TravelTimes.radiusKm(elapsed, true) != null)
+    }
+}
+
+private const val NOTICE_SECONDS = 120.0
+private const val CIRCLE_MAGNITUDE = 2.5
+private const val NEAR_KM = 1500.0
+private val PWave = Color(0xFF38BDF8)
+private val SWave = Color(0xFFFB923C)
+private val Triggered = Color(0xFFF43F5E)
+
+private fun waveSources(estimates: List<Estimate>, quakes: List<Quake>, home: Home?, radiusKm: Double):
+    List<WaveSource> {
+    val now = System.currentTimeMillis() / 1000.0
+    val near = minOf(radiusKm, NEAR_KM)
+    // small distant events would fill the map with circles nobody can record
+    val reports = quakes.filter { q ->
+        val time = q.time / 1000.0
+        now - time < WaveMonitor.ESTIMATE_LIFETIME && ((q.magnitude ?: 0.0) >= CIRCLE_MAGNITUDE ||
+            (home != null && Geo.distanceKm(home.latitude, home.longitude, q.latitude, q.longitude) <= near))
+    }
+    return estimates.map { WaveSource(it.latitude, it.longitude, it.origin, true) } +
+        reports.map { WaveSource(it.latitude, it.longitude, it.time / 1000.0, false) }
+}
+
+private fun DrawScope.drawWaves(source: WaveSource, now: Double, screen: (Float, Float) -> Offset) {
+    val elapsed = now - source.origin
+    if (elapsed < 0) return
+    var drawn = false
+    for (shear in listOf(false, true)) {
+        val radius = TravelTimes.radiusKm(elapsed, shear) ?: continue
+        if (radius <= 0) continue
+        val ring = Path()
+        var last = 0f
+        Geo.circle(source.latitude, source.longitude, radius, 180).forEachIndexed { i, (lat, lon) ->
+            val x = worldX(lon)
+            val p = screen(x, worldY(lat))
+            // do not join the two edges of the map
+            if (i == 0 || abs(x - last) > WORLD / 2) ring.moveTo(p.x, p.y) else ring.lineTo(p.x, p.y)
+            last = x
+        }
+        val dashes = if (source.estimate) PathEffect.dashPathEffect(floatArrayOf(9.dp.toPx(), 6.dp.toPx())) else null
+        drawPath(ring, if (shear) SWave else PWave, style = Stroke(2.5.dp.toPx(), pathEffect = dashes))
+        drawn = true
+    }
+    if (drawn || elapsed < 60) {
+        val c = screen(worldX(source.longitude), worldY(source.latitude))
+        val r = 7.dp.toPx()
+        val color = if (source.estimate) Triggered else Color.White
+        drawLine(color, Offset(c.x - r, c.y - r), Offset(c.x + r, c.y + r), 3.dp.toPx())
+        drawLine(color, Offset(c.x - r, c.y + r), Offset(c.x + r, c.y - r), 3.dp.toPx())
     }
 }
 

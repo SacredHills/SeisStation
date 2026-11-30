@@ -184,6 +184,40 @@ fun SettingsScreen(engine: Engine, modifier: Modifier = Modifier) {
         Note("\"Nearby\" means within the local radius of home. While the app is closed it checks about every " +
             "15 minutes, and Android may delay that further. Not an early warning system.")
 
+        Heading("Incoming wave detection")
+        Toggle("Watch nearby stations while the app is open", s.detect) { on -> engine.change { it.copy(detect = on) } }
+        Note("Needs a home location. Stations within the local radius are watched, together with your own " +
+            "Shake if it is connected. When enough of them move at the right times, the map shows where the " +
+            "waves seem to come from. This is an automatic estimate: it can be wrong or miss events, has no " +
+            "magnitude, and is not an early warning system. Watching uses mobile data or Wi-Fi all the time.")
+        val detection by engine.detection.collectAsState()
+        Note(detection.message)
+        var count by rememberSaveable { mutableStateOf(s.detectStations.toString()) }
+        var needed by rememberSaveable { mutableStateOf(s.detectNeeded.toString()) }
+        var ratio by rememberSaveable { mutableStateOf(s.detectRatio.toString()) }
+        var detectMessage by remember { mutableStateOf("") }
+        Field("Stations to watch (0 = all in range)", count, { count = it }, Modifier.fillMaxWidth(), number = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Field("Stations needed", needed, { needed = it }, Modifier.weight(1f), number = true)
+            Field("Trigger ratio", ratio, { ratio = it }, Modifier.weight(1f), number = true)
+        }
+        Button(onClick = {
+            val c = count.trim().toIntOrNull()
+            val n = needed.trim().toIntOrNull()
+            val r = number(ratio)
+            detectMessage = when {
+                c == null || c < 0 -> "Enter how many stations to watch, or 0 for all"
+                n == null || n !in 3..24 -> "Stations needed must be 3 to 24"
+                r == null || r < 2 -> "The trigger ratio must be at least 2"
+                else -> {
+                    engine.change { it.copy(detectStations = c, detectNeeded = n, detectRatio = r) }
+                    "Saved"
+                }
+            }
+        }) { Text("Save detection settings") }
+        if (detectMessage.isNotEmpty()) Note(detectMessage)
+        Toggle("Show wave circles on the map", s.showWaves) { on -> engine.change { it.copy(showWaves = on) } }
+
         Heading("Display")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Field("Filter low (Hz)", low, { low = it }, Modifier.weight(1f), number = true)
