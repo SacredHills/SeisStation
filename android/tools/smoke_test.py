@@ -98,8 +98,10 @@ def share(name, colour, tolerance, middle=1.0):
     dx, dy = int((x1 - x0) * (1 - middle) / 2), int((y1 - y0) * (1 - middle) / 2)
     box = (x0 + dx, y0 + dy, x1 - dx, y1 - dy)
     image = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p", binary=True))).convert("RGB").crop(box)
-    r, g, b = colour
-    hits = sum(1 for p in image.getdata() if abs(p[0] - r) + abs(p[1] - g) + abs(p[2] - b) <= tolerance)
+    # one colour, or several of which any counts
+    wanted = colour if isinstance(colour[0], tuple) else (colour,)
+    hits = sum(1 for p in image.getdata()
+               if any(abs(p[0] - r) + abs(p[1] - g) + abs(p[2] - b) <= tolerance for r, g, b in wanted))
     return hits / max(1, image.width * image.height)
 
 
@@ -115,7 +117,8 @@ def need(name, what, colour, least, seconds=60, tolerance=45, middle=1.0):
         time.sleep(5)
 
 
-WAVE, PAPER, INK, LAND, SPECTRUM = (90, 169, 255), (242, 236, 221), (20, 36, 92), (29, 36, 48), (74, 12, 107)
+WAVE, PAPER, LAND, SPECTRUM = (90, 169, 255), (242, 236, 221), (29, 36, 48), (74, 12, 107)
+INK = ((20, 36, 92), (140, 29, 29))     # the flat drum's lines alternate between two inks
 
 
 def chip(label):
