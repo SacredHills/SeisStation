@@ -121,21 +121,56 @@ WAVE, PAPER, LAND, SPECTRUM = (90, 169, 255), (242, 236, 221), (29, 36, 48), (74
 INK = ((20, 36, 92), (140, 29, 29))     # the flat drum's lines alternate between two inks
 
 
-def chip(label):
-    """Taps a control in a row that may have to be scrolled sideways to reach it."""
-    for _ in range(6):
-        found = [(t, c) for t, c in nodes() if t == label]
+def tap_description(name):
+    x0, y0, x1, y1 = area(name)
+    tap(((x0 + x1) // 2, (y0 + y1) // 2))
+
+
+def screen_size():
+    """Width and height as the screen is shown now."""
+    image = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p", binary=True)))
+    return image.width, image.height
+
+
+def swipe(x0, y0, x1, y1):
+    adb("shell", "input", "swipe", str(int(x0)), str(int(y0)), str(int(x1)), str(int(y1)), "500")
+    time.sleep(2)
+
+
+def scroll_to(label, up=False):
+    """Scrolls a settings page until a text shows, and returns where it is."""
+    width, height = screen_size()
+    for _ in range(25):
+        # keep clear of the bars at the top and bottom
+        found = [c for t, c in nodes() if t == label and height * 0.1 < c[1] < height * 0.86]
         if found:
-            tap(found[0][1])
-            return
-        row = [c for t, c in nodes() if t in ("Follow needle", "Angle", "1 min/turn", "Filter", "5 min", "Front")]
-        if not row:
-            break
-        y = max(row, key=lambda c: c[1])[1] if label.startswith(("Fill", "New")) else row[0][1]
-        width = int(re.findall(r"(\d+)x\d+", adb("shell", "wm", "size"))[-1])
-        adb("shell", "input", "swipe", str(int(width * 0.85)), str(y), str(int(width * 0.15)), str(y), "400")
-        time.sleep(2)
-    raise SystemExit(f"cannot reach {label!r}")
+            return found[0]
+        low, high = height * 0.72, height * 0.42
+        # swipe along the edge, where there is no slider or chip row to take the gesture
+        swipe(width * 0.02, high if up else low, width * 0.02, low if up else high)
+    raise SystemExit(f"cannot scroll to {label!r}")
+
+
+def settings_page(name):
+    """The General or Drum tab at the top of Settings."""
+    open_tab("Settings")
+    matches = [c for t, c in nodes() if t == name]
+    tap(min(matches, key=lambda c: c[1]))
+
+
+def absent(*labels):
+    seen = {t for t, _ in nodes()}
+    for label in labels:
+        if label in seen:
+            raise SystemExit(f"{label!r} should not be on this screen")
+
+
+def steady(name, colour, tolerance, before, what, allowed=0.08):
+    time.sleep(3)
+    now = share(name, colour, tolerance)
+    print(f"  {what}: {before:.2%} before, {now:.2%} after changing tabs")
+    if abs(now - before) > allowed:
+        raise SystemExit(f"{what} did not stay as it was left")
 
 
 PAPER_3D, DARK_INK = (243, 237, 221), (16, 24, 40)
@@ -210,28 +245,62 @@ def main(apk):
     need("Drum chart", "paper", PAPER, 0.4, 60, 12)
     need("Drum chart", "trace", INK, 0.003, 60, 60)
 
-    print("3D drum")
-    chip("3D")
-    area("3D drum")
-    chip("Front")
-    need("3D drum", "paper", PAPER_3D, 0.5, 60, 30, 0.4)
-    chip("Fill with earlier data")
-    need("3D drum", "trace", DARK_INK, 0.01, 90, 90, 0.4)
-    time.sleep(5)
+    absent("Flat", "3D", "Trace height", "Filter")
+    print("drum settings")
+    settings_page("Drum")
+    wait_for("^Trace \\(both drums\\)$", 20)
+    tap(wait_for("^3D$", 20))
+    tap(scroll_to("Front"))
+    tap(scroll_to("Fill with earlier data"))
+    scroll_to("Restore drum defaults")
     alive()
-    # turn it with a finger, change view and speed
-    x0, y0, x1, y1 = area("3D drum")
-    adb("shell", "input", "swipe", str((x0 + x1) // 2), str((y0 + y1) // 2), str(x0 + 40), str(y0 + 40), "600")
     open_tab("Live")
+    # the settings page is where it was left
+    open_tab("Settings")
+    wait_for("^Restore drum defaults$", 20)
+
+    print("3D drum")
     open_tab("Drum")
     area("3D drum")
+    absent("Front", "Angle", "New sheet", "Fill with earlier data", "3D")
+    need("3D drum", "paper", PAPER_3D, 0.5, 60, 30, 0.4)
+    need("3D drum", "trace", DARK_INK, 0.01, 90, 90, 0.4)
+    front = share("3D drum", PAPER_3D, 30)
+    # turn it with a finger; it must stay turned after looking at something else
+    x0, y0, x1, y1 = area("3D drum")
+    swipe((x0 + x1) // 2, (y0 + y1) // 2, x0 + 40, y0 + 40)
+    time.sleep(3)
+    turned = share("3D drum", PAPER_3D, 30)
+    print(f"  paper facing the front {front:.2%}, turned {turned:.2%}")
+    if abs(front - turned) < 0.05:
+        raise SystemExit("dragging did not turn the drum")
+    open_tab("Live")
+    open_tab("Drum")
+    steady("3D drum", PAPER_3D, 30, turned, "drum view")
     alive()
+
+    print("rainbow spectrogram")
+    settings_page("General")
+    tap(scroll_to("Rainbow"))
+    open_tab("Live")
+    need("Spectrogram", "rainbow colours", ((0, 80, 255), (0, 200, 200), (48, 208, 48), (232, 232, 0)),
+         0.05, 90, 90)
+
+    print("map stays as left")
+    open_tab("Quakes")
+    tap(wait_for("^World$", 20))
+    time.sleep(5)
+    world = share("Earthquake map", LAND, 12)
+    open_tab("Live")
+    open_tab("Quakes")
+    steady("Earthquake map", LAND, 12, world, "map view", 0.04)
 
     print("watching for waves")
     open_tab("Quakes")
     wait_for(r"Watching \d+ stations, [1-9]\d* sending data", 180)
     seen = [t for t, _ in nodes() if "P wave" in t or "Possible earthquake" in t]
     print(f"  waves on the map at this moment: {seen or 'none'}")
+    tap(wait_for("^Home$", 20))
     need("Earthquake map", "land", LAND, 0.03, 90, 12)
     open_tab("Drum")
 
@@ -258,7 +327,9 @@ def main(apk):
     alive()
     adb("shell", "settings", "put", "system", "user_rotation", "0")
     time.sleep(5)
-    chip("Flat")
+    settings_page("Drum")
+    tap(scroll_to("Flat", up=True))
+    open_tab("Drum")
     need("Drum chart", "trace", INK, 0.003, 90, 60)
     open_tab("Live")
 
@@ -274,6 +345,21 @@ def main(apk):
     need("Drum chart", "trace", INK, 0.003, 90, 60)
     need("Earthquake map", "land", LAND, 0.03, 90, 12)
     need("Waveform", "trace", WAVE, 0.005, 90)
+    print("side bar")
+    left = area("Drum chart")[0]
+    tap_description("Hide side bar")
+    area("Show side bar")
+    absent("Stations", "Settings")
+    wider = area("Drum chart")[0]
+    print(f"  drum chart starts at {left}, then {wider}")
+    if wider >= left:
+        raise SystemExit("hiding the side bar did not give the screen more room")
+    tap_description("Show side bar")
+    open_tab("Settings")
+    settings_page("Drum")
+    tap(wait_for("^3D$", 20))
+    open_tab("Dashboard")
+    need("3D drum", "paper", PAPER_3D, 0.15, 90, 30, 0.6)
     print("tablet upright")
     adb("shell", "wm", "size", "1600x2560")
     time.sleep(8)

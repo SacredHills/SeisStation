@@ -103,3 +103,15 @@ lines = [f"station {s.key} {s.latitude} {s.longitude} {s.distance_km}" for s in 
 for count in (0, 5, 12, 30, 60, 119, 200):
     lines.append(f"choose {count} " + " ".join(s.key for s in choose(many, count, 400.0)))
 open(f"{out}/choose.txt", "w").write("\n".join(lines) + "\n")
+
+# pen reference from the desktop program's drum calibration
+from app.drum.drum_calibration import deflection_mm, pen_kernel
+from app.models.calibration_profile import CalibrationProfile
+
+for name, damping, freq in (("pen_a", 0.7, 15.0), ("pen_b", 0.2, 5.0), ("pen_c", 1.5, 40.0)):
+    np.savetxt(f"{out}/{name}.txt", pen_kernel(100.0, freq, damping), fmt="%.12e")
+profile = CalibrationProfile(input_units="counts", mm_per_count=0.004, zero_offset_counts=5000.0,
+                             stylus_gain=1.5, needle_sensitivity=0.8)
+drum = {"auto_zero_seconds": 10.0, "amplitude_gain": 1.2, "damping": 0.7, "pen_frequency": 15.0,
+        "zero_adjust_mm": 1.5, "max_deflection_mm": 4.0}
+np.savetxt(f"{out}/deflection.txt", deflection_mm(x, 100.0, profile, drum), fmt="%.6f")

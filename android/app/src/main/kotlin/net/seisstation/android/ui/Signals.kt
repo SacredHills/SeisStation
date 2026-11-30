@@ -144,11 +144,21 @@ fun WaveformPanel(engine: Engine, modifier: Modifier = Modifier) {
 
 private fun trim(value: Double) = if (value == value.toLong().toDouble()) value.toLong().toString() else "$value"
 
-/** Inferno-like palette from weak (dark) to strong (light). */
-private val palette: IntArray = run {
-    val stops = intArrayOf(0x000004, 0x1B0C41, 0x4A0C6B, 0x781C6D, 0xA52C60, 0xCF4446, 0xED6925, 0xFB9B06,
-        0xF7D13D, 0xFCFFA4)
-    IntArray(256) { i ->
+/** Spectrogram colours from weak to strong, as on the desktop program. */
+private val paletteStops = linkedMapOf(
+    "Inferno" to intArrayOf(0x000004, 0x1B0C41, 0x4A0C6B, 0x781C6D, 0xA52C60, 0xCF4446, 0xED6925, 0xFB9B06,
+        0xF7D13D, 0xFCFFA4),
+    "Rainbow" to intArrayOf(0x30007F, 0x0050FF, 0x00C8C8, 0x30D030, 0xE8E800, 0xFF8000, 0xE00000),
+    "Grayscale" to intArrayOf(0x000000, 0xFFFFFF),
+    "Blue/White" to intArrayOf(0x04102B, 0x1D4ED8, 0x93C5FD, 0xFFFFFF),
+    "Seismic" to intArrayOf(0x00004C, 0x0000FF, 0xFFFFFF, 0xFF0000, 0x7F0000),
+)
+
+val spectrogramPalettes: List<String> get() = paletteStops.keys.toList()
+
+fun paletteColors(name: String): IntArray {
+    val stops = paletteStops[name] ?: paletteStops.getValue("Inferno")
+    return IntArray(256) { i ->
         val position = i / 255f * (stops.size - 1)
         val n = minOf(position.toInt(), stops.size - 2)
         val f = position - n
@@ -163,7 +173,7 @@ private val palette: IntArray = run {
 
 private class Picture(val image: ImageBitmap, val maxFrequency: Double)
 
-private fun picture(s: Spectrogram, sensitivity: Float): Picture {
+private fun picture(s: Spectrogram, sensitivity: Float, palette: IntArray): Picture {
     val low = -20f - sensitivity
     val high = 60f - sensitivity
     val pixels = IntArray(s.columns * s.bins)
@@ -183,7 +193,8 @@ fun SpectrogramPanel(engine: Engine, modifier: Modifier = Modifier) {
     val channel = activeChannel(engine)
     var width by remember { mutableIntStateOf(0) }
     val image by produceState<Picture?>(null, store, channel, width, settings.waveSeconds, settings.filterOn,
-        settings.filterLow, settings.filterHigh, settings.sensitivityDb) {
+        settings.filterLow, settings.filterHigh, settings.sensitivityDb, settings.palette) {
+        val colors = paletteColors(settings.palette)
         var seen = -1L
         if (store.buffer(channel) == null) value = null
         while (width > 0) {
@@ -193,7 +204,7 @@ fun SpectrogramPanel(engine: Engine, modifier: Modifier = Modifier) {
                 value = withContext(Dispatchers.Default) {
                     latest(buffer, settings)?.let { w ->
                         val columns = (width / 3).coerceIn(1, 400)
-                        Spectrogram.compute(w, columns, 256)?.let { picture(it, settings.sensitivityDb) }
+                        Spectrogram.compute(w, columns, 256)?.let { picture(it, settings.sensitivityDb, colors) }
                     }
                 }
             }

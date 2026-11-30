@@ -17,6 +17,11 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import net.seisstation.android.Engine
 import net.seisstation.android.R
+import net.seisstation.core.Estimate
 
 private enum class Tab(val label: String, val icon: Int) {
     DASHBOARD("Dashboard", R.drawable.ic_live),
@@ -54,6 +60,9 @@ fun AppRoot(engine: Engine) {
         else listOf(Tab.LIVE, Tab.DRUM, Tab.QUAKES, Tab.STATIONS, Tab.SETTINGS)
         var chosen by rememberSaveable { mutableStateOf(tabs.first()) }
         val tab = if (chosen in tabs) chosen else tabs.first()
+        // each screen keeps its own scroll positions and typed text while you look at another
+        val screens = rememberSaveableStateHolder()
+        val settings by engine.settings.collectAsState()
         val home = tabs.first()
         val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
@@ -73,7 +82,18 @@ fun AppRoot(engine: Engine) {
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding)) {
                 Row(Modifier.fillMaxSize()) {
-                    if (tablet) NavigationRail(containerColor = Panel) {
+                    // the side bar can be folded away to give the screen its width
+                    if (tablet && settings.railCollapsed) Box(
+                        Modifier.fillMaxHeight().width(28.dp).background(Panel)
+                            .clickable { engine.change { it.copy(railCollapsed = false) } }
+                            .semantics { contentDescription = "Show side bar" },
+                        contentAlignment = Alignment.TopCenter,
+                    ) { Text("»", fontSize = 22.sp, color = Accent, modifier = Modifier.padding(top = 12.dp)) }
+                    if (tablet && !settings.railCollapsed) NavigationRail(containerColor = Panel) {
+                        TextButton(
+                            onClick = { engine.change { it.copy(railCollapsed = true) } },
+                            modifier = Modifier.semantics { contentDescription = "Hide side bar" },
+                        ) { Text("«", fontSize = 22.sp) }
                         tabs.forEach { t ->
                             NavigationRailItem(
                                 selected = tab == t, onClick = { chosen = t },
@@ -85,40 +105,51 @@ fun AppRoot(engine: Engine) {
                     val screen = Modifier.weight(1f).fillMaxHeight()
                     val choose = { chosen = Tab.STATIONS }
                     val shown = { chosen = home }
-                    when (tab) {
-                        Tab.DASHBOARD -> Dashboard(engine, choose, screen)
-                        Tab.LIVE -> Column(screen) {
-                            SourceBar(engine, choose)
-                            if (landscape) Row(Modifier.weight(1f)) {
-                                WaveformPanel(engine, Modifier.weight(1f).fillMaxHeight())
-                                SpectrogramPanel(engine, Modifier.weight(1f).fillMaxHeight())
-                            } else {
-                                WaveformPanel(engine, Modifier.fillMaxWidth().weight(1f))
-                                SpectrogramPanel(engine, Modifier.fillMaxWidth().weight(1f))
+                    screens.SaveableStateProvider(tab.name) {
+                        when (tab) {
+                            Tab.DASHBOARD -> Dashboard(engine, choose, screen)
+                            Tab.LIVE -> Column(screen) {
+                                SourceBar(engine, choose)
+                                if (landscape) Row(Modifier.weight(1f)) {
+                                    if (settings.drumOnLive) DrumPanel(engine, Modifier.weight(1f).fillMaxHeight(),
+                                        panel = true)
+                                    WaveformPanel(engine, Modifier.weight(1f).fillMaxHeight())
+                                    SpectrogramPanel(engine, Modifier.weight(1f).fillMaxHeight())
+                                } else {
+                                    if (settings.drumOnLive) DrumPanel(engine, Modifier.fillMaxWidth().weight(1.2f),
+                                        panel = true)
+                                    WaveformPanel(engine, Modifier.fillMaxWidth().weight(1f))
+                                    SpectrogramPanel(engine, Modifier.fillMaxWidth().weight(1f))
+                                }
                             }
-                        }
-                        Tab.DRUM -> Column(screen) {
-                            SourceBar(engine, choose)
-                            DrumPanel(engine, Modifier.fillMaxWidth().weight(1f))
-                        }
-                        Tab.QUAKES -> Column(screen) {
-                            LatestQuake(engine)
-                            if (landscape) Row(Modifier.weight(1f)) {
-                                MapPanel(engine, { chosen = Tab.LIVE }, Modifier.weight(1.2f).fillMaxHeight())
-                                QuakeList(engine, Modifier.weight(1f).fillMaxHeight())
-                            } else {
-                                MapPanel(engine, { chosen = Tab.LIVE }, Modifier.fillMaxWidth().weight(1f))
-                                QuakeList(engine, Modifier.fillMaxWidth().weight(1f))
+                            Tab.DRUM -> Column(screen) {
+                                SourceBar(engine, choose)
+                                DrumPanel(engine, Modifier.fillMaxWidth().weight(1f))
                             }
+                            Tab.QUAKES -> Column(screen) {
+                                LatestQuake(engine)
+                                if (landscape) Row(Modifier.weight(1f)) {
+                                    MapPanel(engine, { chosen = Tab.LIVE }, Modifier.weight(1.2f).fillMaxHeight())
+                                    QuakeList(engine, Modifier.weight(1f).fillMaxHeight())
+                                } else {
+                                    MapPanel(engine, { chosen = Tab.LIVE }, Modifier.fillMaxWidth().weight(1f))
+                                    QuakeList(engine, Modifier.fillMaxWidth().weight(1f))
+                                }
+                            }
+                            Tab.STATIONS -> StationsScreen(engine, shown, screen)
+                            Tab.SETTINGS -> SettingsScreen(engine, screen)
                         }
-                        Tab.STATIONS -> StationsScreen(engine, shown, screen)
-                        Tab.SETTINGS -> SettingsScreen(engine, screen)
                     }
                 }
                 Column(Modifier.align(Alignment.TopCenter)) {
                     AlertBanner(engine, Modifier)
                     // the map already says it, so the banner is for the other screens
-                    if (tab != Tab.QUAKES && tab != Tab.DASHBOARD) PossibleBanner(engine) {
+                    if (tab != Tab.QUAKES && tab != Tab.DASHBOARD) PossibleBanner(engine) { e ->
+                        // you asked to see it, so the map goes there even if you had moved it
+                        engine.mapView.apply {
+                            started = true
+                            centerX = worldX(e.longitude); centerY = worldY(e.latitude); zoom = 4.8f
+                        }
                         engine.selectedQuake.value = null
                         chosen = if (tablet) Tab.DASHBOARD else Tab.QUAKES
                     }
@@ -130,11 +161,12 @@ fun AppRoot(engine: Engine) {
 
 @Composable
 private fun Dashboard(engine: Engine, onChooseStation: () -> Unit, modifier: Modifier) {
+    val settings by engine.settings.collectAsState()
     BoxWithConstraints(modifier) {
         val signals: @Composable (Modifier) -> Unit = { m ->
             Column(m) {
                 SourceBar(engine, onChooseStation)
-                DrumPanel(engine, Modifier.fillMaxWidth().weight(1.3f))
+                if (settings.drumOnDashboard) DrumPanel(engine, Modifier.fillMaxWidth().weight(1.3f))
                 WaveformPanel(engine, Modifier.fillMaxWidth().weight(0.8f))
                 SpectrogramPanel(engine, Modifier.fillMaxWidth().weight(0.8f))
             }
@@ -182,7 +214,7 @@ private fun AlertBanner(engine: Engine, modifier: Modifier) {
 
 /** A possible earthquake found by the watched stations; it goes away after 30 seconds. */
 @Composable
-private fun PossibleBanner(engine: Engine, onShow: () -> Unit) {
+private fun PossibleBanner(engine: Engine, onShow: (Estimate) -> Unit) {
     val estimate by engine.possible.collectAsState()
     LaunchedEffect(estimate?.id) {
         if (estimate != null) {
@@ -196,6 +228,6 @@ private fun PossibleBanner(engine: Engine, onShow: () -> Unit) {
             .format(e.latitude, e.longitude),
         color = Color.White, fontSize = 15.sp,
         modifier = Modifier.fillMaxWidth().background(Color(0xFF9F1239))
-            .clickable { engine.possible.value = null; onShow() }.padding(14.dp),
+            .clickable { engine.possible.value = null; onShow(e) }.padding(14.dp),
     )
 }

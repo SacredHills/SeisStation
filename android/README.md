@@ -58,10 +58,24 @@ stations within the local radius (0 means all of them), plus the vertical channe
 
 ## 3D drum
 
-Choose **3D** on the Drum tab. A new sheet starts at the left edge when data arrive, one turn per minute,
-5 minutes or 15 minutes. **Fill with earlier data** draws what the app already holds onto the sheet. The
-pen writes only where there are data. The sheet is kept while you use other tabs, and starts again if the
-app is closed.
+Everything about the drum is under **Settings, Drum**; the drum screens show only the drum. Choose **3D**
+there. By default a new sheet starts at the left edge when data arrive. **Fill with earlier data** draws
+what the app already holds onto the sheet. The pen writes only where there are data. The sheet and the way
+you turned, moved and zoomed the drum are kept while you use other tabs, and start again if the app is
+closed.
+
+The settings follow the desktop program: speed, drum and paper size, paper advance, helical or stepped
+chart, direction, start position, channel, amplitude gain, pen zero, limit, auto-zero and damping, grid,
+trace thickness and colour, camera view, needle following, a second drum on the phone's Live screen (or
+hiding it on a tablet's dashboard) and calibration profiles. The desktop's playback speed is not there,
+because the app has no playback. Calibration, pen and grid settings apply to the 3D drum; the flat drum
+uses the channel, gain, filter, colour, thickness, line length and hours.
+
+## Screens
+
+On a tablet, **«** at the top of the side bar folds it away and **»** brings it back. The map stays where
+you left it; once you move it yourself it stops jumping to new earthquakes until you press **Latest**.
+**Settings, General** has the spectrogram colours, including **Rainbow**.
 
 ## Limits
 

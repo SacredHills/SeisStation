@@ -1,6 +1,9 @@
 package net.seisstation.android
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -13,7 +16,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import net.seisstation.android.drum.Camera
 import net.seisstation.android.drum.DrumPaper
+import net.seisstation.android.drum.DrumView
+import net.seisstation.core.DrumConfig
 import net.seisstation.core.DatacastFeed
 import net.seisstation.core.Estimate
 import net.seisstation.core.StationActivity
@@ -44,6 +50,20 @@ data class StationState(
     val loading: Boolean = false,
     val error: String? = null,
 )
+
+/** The map as you left it. */
+class MapMemory {
+    var started = false
+    var centerX by mutableStateOf(0f)
+    var centerY by mutableStateOf(0f)
+    var zoom by mutableStateOf(0f)
+
+    /** You moved the map yourself, so new events no longer move it until you press Latest. */
+    var moved = false
+    var followed = ""
+    var followedEstimate = 0
+    var lastSelected = ""
+}
 
 /** What the watch on nearby stations has found. Estimates are automatic and unconfirmed. */
 data class DetectionState(
@@ -114,8 +134,22 @@ class Engine(private val context: Context) {
     /** Set by the list or the map; the map moves to it. */
     val selectedQuake = MutableStateFlow<String?>(null)
 
-    /** The sheet on the 3D drum, kept while you look at other screens. */
-    var drumPaper: DrumPaper? = null
+    private var drumPaper: DrumPaper? = null
+
+    /** The sheet on the 3D drum, kept while you look at other screens; a new paper size needs a new one. */
+    fun paper(config: DrumConfig, largest: Int): DrumPaper {
+        val current = drumPaper
+        if (current != null && current.circumferenceMm == config.circumferenceMm &&
+            current.widthMm == config.widthMm) return current
+        return DrumPaper(largest, config.circumferenceMm, config.widthMm).also { drumPaper = it }
+    }
+
+    // how you left the drum and the map; changing tabs does not reset them
+    val drumCamera by lazy { Camera(view(settings.value.drumView)) }
+    val panelCamera by lazy { Camera(view(settings.value.panelView)) }
+    val mapView = MapMemory()
+
+    private fun view(name: String) = DrumView.entries.firstOrNull { it.name == name } ?: DrumView.ANGLE
 
     val detection = MutableStateFlow(DetectionState())
 

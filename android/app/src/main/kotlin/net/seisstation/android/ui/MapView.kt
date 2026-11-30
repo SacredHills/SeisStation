@@ -7,6 +7,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
@@ -38,7 +39,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -110,34 +110,35 @@ fun MapPanel(engine: Engine, onStation: () -> Unit, modifier: Modifier = Modifie
     }
 
     // the view: centre in world units and zoom level (the world is 512·2^zoom dp wide)
-    var centerX by rememberSaveable { mutableStateOf(settings.home?.let { worldX(it.longitude) } ?: WORLD / 2) }
-    var centerY by rememberSaveable { mutableStateOf(settings.home?.let { worldY(it.latitude) } ?: WORLD * 0.42f) }
-    var zoom by rememberSaveable { mutableStateOf(if (settings.home == null) 0.3f else 4.5f) }
-    var followed by rememberSaveable { mutableStateOf("") }
-    var followedEstimate by rememberSaveable { mutableStateOf(0) }
+    val memory = engine.mapView
+    if (!memory.started) {
+        memory.started = true
+        memory.centerX = settings.home?.let { worldX(it.longitude) } ?: (WORLD / 2)
+        memory.centerY = settings.home?.let { worldY(it.latitude) } ?: (WORLD * 0.42f)
+        memory.zoom = if (settings.home == null) 0.3f else 4.5f
+    }
     var mapSize by remember { mutableStateOf(IntSize.Zero) }
     var newHome by remember { mutableStateOf<Home?>(null) }
 
     fun pxPerUnit(z: Float) = 512f * 2f.pow(z) * density / WORLD
 
     fun show(latitude: Double, longitude: Double, minimum: Float) {
-        centerX = worldX(longitude); centerY = worldY(latitude)
-        zoom = maxOf(zoom, minimum)
+        memory.centerX = worldX(longitude); memory.centerY = worldY(latitude)
+        memory.zoom = maxOf(memory.zoom, minimum)
     }
 
     // go to a newly arrived quake, or to the one picked in the list
     val newest = quakes.firstOrNull()
     LaunchedEffect(newest?.id) {
-        if (newest != null && newest.id != followed) {
-            followed = newest.id
-            if (selected == null) show(newest.latitude, newest.longitude, 4f)
+        if (newest != null && newest.id != memory.followed) {
+            memory.followed = newest.id
+            if (selected == null && !memory.moved) show(newest.latitude, newest.longitude, 4f)
         }
     }
-    var lastSelected by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(selected) {
         val quake = quakes.firstOrNull { it.id == selected }
-        if (quake != null && quake.id != lastSelected) show(quake.latitude, quake.longitude, 5f)
-        lastSelected = selected.orEmpty()
+        if (quake != null && quake.id != memory.lastSelected) show(quake.latitude, quake.longitude, 5f)
+        memory.lastSelected = selected.orEmpty()
     }
 
     // a new possible earthquake takes the view, unless you are looking at a listed one
@@ -145,10 +146,11 @@ fun MapPanel(engine: Engine, onStation: () -> Unit, modifier: Modifier = Modifie
     val latest = detection.estimates.maxByOrNull { it.updated }
     LaunchedEffect(latest?.updated) {
         val stamp = latest?.updated?.toInt() ?: return@LaunchedEffect
-        if (stamp != followedEstimate && System.currentTimeMillis() / 1000.0 - latest.updated < NOTICE_SECONDS) {
-            followedEstimate = stamp
-            if (selected == null) {
-                centerX = worldX(latest.longitude); centerY = worldY(latest.latitude); zoom = 4.8f
+        if (stamp != memory.followedEstimate &&
+            System.currentTimeMillis() / 1000.0 - latest.updated < NOTICE_SECONDS) {
+            memory.followedEstimate = stamp
+            if (selected == null && !memory.moved) {
+                memory.centerX = worldX(latest.longitude); memory.centerY = worldY(latest.latitude); memory.zoom = 4.8f
             }
         }
     }
@@ -177,20 +179,27 @@ fun MapPanel(engine: Engine, onStation: () -> Unit, modifier: Modifier = Modifie
     val currentStations by rememberUpdatedState(if (settings.showStations) stations.stations else emptyList())
 
     fun screen(x: Float, y: Float): Offset {
-        val s = pxPerUnit(zoom)
-        return Offset((x - centerX) * s + mapSize.width / 2f, (y - centerY) * s + mapSize.height / 2f)
+        val s = pxPerUnit(memory.zoom)
+        return Offset((x - memory.centerX) * s + mapSize.width / 2f, (y - memory.centerY) * s + mapSize.height / 2f)
     }
 
     Column(modifier) {
         ChipRow {
-            AssistChip(onClick = { centerX = WORLD / 2; centerY = WORLD * 0.42f; zoom = 0.3f },
-                label = { Text("World") })
+            AssistChip(onClick = {
+                memory.moved = true
+                memory.centerX = WORLD / 2; memory.centerY = WORLD * 0.42f; memory.zoom = 0.3f
+            }, label = { Text("World") })
             settings.home?.let { home ->
-                AssistChip(onClick = { show(home.latitude, home.longitude, 6f) }, label = { Text("Home") })
+                AssistChip(onClick = { memory.moved = true; show(home.latitude, home.longitude, 6f) },
+                    label = { Text("Home") })
             }
             newest?.let { q ->
-                AssistChip(onClick = { engine.selectedQuake.value = null; show(q.latitude, q.longitude, 5f) },
-                    label = { Text("Latest") })
+                // "Latest" also lets the map follow new events again
+                AssistChip(onClick = {
+                    memory.moved = false
+                    engine.selectedQuake.value = null
+                    show(q.latitude, q.longitude, 5f)
+                }, label = { Text("Latest") })
             }
             Chip("Faults", settings.showFaults) { engine.change { it.copy(showFaults = !it.showFaults) } }
             Chip("Stations", settings.showStations) { engine.change { it.copy(showStations = !it.showStations) } }
@@ -204,23 +213,24 @@ fun MapPanel(engine: Engine, onStation: () -> Unit, modifier: Modifier = Modifie
                     .onSizeChanged { mapSize = it }
                     .pointerInput(density) {
                         detectTransformGestures { centroid, pan, gestureZoom, _ ->
-                            val old = pxPerUnit(zoom)
-                            val next = (zoom + log2(gestureZoom)).coerceIn(MIN_ZOOM, MAX_ZOOM)
+                            memory.moved = true
+                            val old = pxPerUnit(memory.zoom)
+                            val next = (memory.zoom + log2(gestureZoom)).coerceIn(MIN_ZOOM, MAX_ZOOM)
                             val s = pxPerUnit(next)
                             // keep the point under the fingers where it is
                             val dx = centroid.x - mapSize.width / 2f
                             val dy = centroid.y - mapSize.height / 2f
-                            centerX = (centerX + dx / old - dx / s - pan.x / s).coerceIn(0f, WORLD)
-                            centerY = (centerY + dy / old - dy / s - pan.y / s).coerceIn(0f, WORLD)
-                            zoom = next
+                            memory.centerX = (memory.centerX + dx / old - dx / s - pan.x / s).coerceIn(0f, WORLD)
+                            memory.centerY = (memory.centerY + dy / old - dy / s - pan.y / s).coerceIn(0f, WORLD)
+                            memory.zoom = next
                         }
                     }
                     .pointerInput(density) {
                         detectTapGestures(
                             onLongPress = { at ->
-                                val s = pxPerUnit(zoom)
-                                val x = centerX + (at.x - mapSize.width / 2f) / s
-                                val y = centerY + (at.y - mapSize.height / 2f) / s
+                                val s = pxPerUnit(memory.zoom)
+                                val x = memory.centerX + (at.x - mapSize.width / 2f) / s
+                                val y = memory.centerY + (at.y - mapSize.height / 2f) / s
                                 if (x in 0f..WORLD && y in 0f..WORLD) {
                                     newHome = Home(Geo.latitude((y / WORLD).toDouble()),
                                         Geo.longitude((x / WORLD).toDouble()))
@@ -236,7 +246,7 @@ fun MapPanel(engine: Engine, onStation: () -> Unit, modifier: Modifier = Modifie
                                     .filter { it.second < reach }.minByOrNull { it.second }
                                 if (quake != null && (station == null || quake.second <= station.second)) {
                                     val id = quake.first.id
-                                    lastSelected = id          // already in view: do not jump
+                                    memory.lastSelected = id   // already in view: do not jump
                                     engine.selectedQuake.value = if (engine.selectedQuake.value == id) null else id
                                 } else if (station != null) {
                                     engine.showStation(station.first)
@@ -254,6 +264,9 @@ fun MapPanel(engine: Engine, onStation: () -> Unit, modifier: Modifier = Modifie
                     drawText(measurer, "Loading map…", Offset(16f, 16f), TextStyle(color = Muted, fontSize = 13.sp))
                     return@Canvas
                 }
+                val centerX = memory.centerX
+                val centerY = memory.centerY
+                val zoom = memory.zoom
                 val s = pxPerUnit(zoom)
                 val view = Rect(
                     centerX - this.size.width / 2 / s, centerY - this.size.height / 2 / s,
@@ -345,7 +358,9 @@ fun MapPanel(engine: Engine, onStation: () -> Unit, modifier: Modifier = Modifie
                         "Possible earthquake near %.2f, %.2f at %s · automatic estimate from %d stations, unconfirmed"
                             .format(e.latitude, e.longitude, timeOfDay(e.origin), e.stations),
                         color = Color.White, fontSize = 12.sp,
-                        modifier = Modifier.background(Color(0xE69F1239)).padding(horizontal = 8.dp, vertical = 5.dp),
+                        modifier = Modifier.background(Color(0xE69F1239))
+                            .clickable { show(e.latitude, e.longitude, 5f) }
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
                     )
                 }
             }

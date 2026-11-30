@@ -18,6 +18,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,16 +52,16 @@ private fun ownAddresses(): String = try {
 }
 
 @Composable
-private fun Heading(text: String) {
+fun Heading(text: String) {
     HorizontalDivider(color = Grid, modifier = Modifier.padding(top = 8.dp))
     Text(text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
 }
 
 @Composable
-private fun Note(text: String) = Text(text, color = Muted, fontSize = 13.sp)
+fun Note(text: String) = Text(text, color = Muted, fontSize = 13.sp)
 
 @Composable
-private fun Field(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier,
+fun Field(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier,
                   number: Boolean = false) {
     OutlinedTextField(
         value, onChange, label = { Text(label) }, singleLine = true, modifier = modifier,
@@ -68,7 +71,7 @@ private fun Field(label: String, value: String, onChange: (String) -> Unit, modi
 }
 
 @Composable
-private fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, Modifier.weight(1f))
@@ -76,8 +79,27 @@ private fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
+private enum class Page(val label: String) { GENERAL("General"), DRUM("Drum") }
+
 @Composable
 fun SettingsScreen(engine: Engine, modifier: Modifier = Modifier) {
+    var page by rememberSaveable { mutableStateOf(Page.GENERAL) }
+    val pages = rememberSaveableStateHolder()
+    Column(modifier.fillMaxSize()) {
+        PrimaryTabRow(selectedTabIndex = page.ordinal, containerColor = Panel) {
+            Page.entries.forEach { p ->
+                Tab(selected = page == p, onClick = { page = p }, text = { Text(p.label) })
+            }
+        }
+        pages.SaveableStateProvider(page.name) {
+            if (page == Page.GENERAL) GeneralSettings(engine, Modifier.fillMaxWidth().weight(1f))
+            else DrumSettings(engine, Modifier.fillMaxWidth().weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun GeneralSettings(engine: Engine, modifier: Modifier) {
     val s by engine.settings.collectAsState()
     val status by engine.shakeStatus.collectAsState()
     val context = LocalContext.current
@@ -102,7 +124,7 @@ fun SettingsScreen(engine: Engine, modifier: Modifier = Modifier) {
     fun number(text: String) = text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
 
     Column(
-        modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
+        modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
             .widthIn(max = 640.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -234,6 +256,8 @@ fun SettingsScreen(engine: Engine, modifier: Modifier = Modifier) {
             }
         }) { Text("Save filter") }
         if (filterMessage.isNotEmpty()) Note(filterMessage)
+        Note("Spectrogram colours")
+        ChipRow { spectrogramPalettes.forEach { p -> Chip(p, s.palette == p) { engine.change { it.copy(palette = p) } } } }
         Toggle("Keep the screen on", s.keepScreenOn) { on -> engine.change { it.copy(keepScreenOn = on) } }
 
         Heading("About")

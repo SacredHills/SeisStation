@@ -12,6 +12,7 @@ data class DrumGeometry(
     val widthMm: Double = 300.0,
     val advanceMm: Double = 10.0,
     val firstRevolution: Long = 0,
+    val stepped: Boolean = false,
 ) {
     val radiusMm: Double get() = circumferenceMm / (2 * Math.PI)
     val rows: Int get() = maxOf(1, ((widthMm - 2 * MARGIN_MM) / advanceMm + 1e-9).toInt())
@@ -31,7 +32,7 @@ data class DrumGeometry(
     fun row(t: Double): Int = Math.floorMod(revolution(t) - firstRevolution, rows.toLong()).toInt()
 
     /** Where the pen rests along the axis. */
-    fun axialMm(t: Double): Double = MARGIN_MM + (row(t) + turn(t)) * advanceMm
+    fun axialMm(t: Double): Double = MARGIN_MM + (row(t) + if (stepped) 0.5 else turn(t)) * advanceMm
 
     companion object {
         const val MARGIN_MM = 12.0
@@ -138,56 +139,86 @@ class DrumTape(
     private var painted = 0L
     private var oldest = Double.MAX_VALUE
     private var settings = ""
-    private var mmPerCount = 0f
+    private var mmPerCount = 0.0
     private var showHistory = false
     private var band = ""
     private var newestSeen = 0.0
     private var advanced = 0.0
+
+    private var config = DrumConfig()
+    private var calibration = Calibration()
+    private var offset = 0.0
 
     /** Starts again at the left edge; with [history] the sheet is filled with what is already held. */
     fun restart(history: Boolean = false) {
         anchored = false
         sheet = null
         showHistory = history
+        mmPerCount = 0.0
     }
 
     /** Paint everything on the sheet again, for example after the image was lost. */
     fun repaint() { sheet = null }
 
-    fun update(buffer: SampleBuffer?, period: Double, gain: Float, low: Double, high: Double): TapeUpdate {
+    /** Takes new settings; a different layout starts a new sheet. */
+    private fun configure(wanted: DrumConfig, how: Calibration, gain: Float, low: Double, high: Double) {
+        val new = wanted.geometry
+        if (geometry.copy(firstRevolution = 0) != new || config.leftEdge != wanted.leftEdge) {
+            geometry = new
+            anchored = false
+            sheet = null
+        }
+        // the usual size of the trace depends on what is taken out of the signal
+        val input = "$low $high ${wanted.autoZeroSeconds} ${how.units}"
+        if (input != band) {
+            band = input
+            mmPerCount = 0.0
+        }
+        val look = "$wanted $how $gain"
+        if (look != settings) {
+            settings = look
+            sheet = null
+        }
+        config = wanted
+        calibration = how
+    }
+
+    fun update(buffer: SampleBuffer?, period: Double, gain: Float, low: Double, high: Double) =
+        update(buffer, DrumConfig(secondsPerTurn = period), Calibration(), gain, low, high)
+
+    /**
+     * Brings the paper up to date. [gain] only enlarges the drawing; a [high] above [low] band-pass
+     * filters it.
+     */
+    fun update(buffer: SampleBuffer?, wanted: DrumConfig, how: Calibration, gain: Float, low: Double,
+               high: Double): TapeUpdate {
+        configure(wanted, how, gain, low, high)
         val empty = buffer == null || buffer.isEmpty()
         val end = if (buffer == null || empty) null else buffer.endTime()
         val t = clock.now(end)
-        if (period != geometry.period) {
-            geometry = DrumGeometry(period)
-            restart()
-        }
-        if ("$low $high" != band) {
-            band = "$low $high"
-            mmPerCount = 0f                                // the usual size of the trace changes
-        }
-        val key = "$gain $low $high"
-        if (key != settings) { settings = key; sheet = null }
         if (end != null && end != newestSeen) {
             newestSeen = end
             advanced = monotonic()
         }
         // while a server is still sending history, wait for it before choosing where the sheet begins
-        val catchingUp = !anchored && end != null && clock.wallTime() - end > 90 &&
+        val catchingUp = config.leftEdge && !anchored && end != null && clock.wallTime() - end > 90 &&
             monotonic() - advanced < 5
         if (empty || end == null || catchingUp) {
-            val rest = geometry.axialMm(t)
+            val rest = geometry.axialMm(t) + config.zeroAdjustMm
             return TapeUpdate(t, false, emptyList(), rest, rest, false)
         }
+        buffer!!
         val begin = buffer.startTime()
         if (!anchored) {
             // normally the pen starts at the left edge; "history" fills most of the sheet behind it
-            val start = if (showHistory) maxOf(begin, t - geometry.sheetSeconds + 2 * geometry.period) else t
-            geometry = geometry.anchoredAt(start)
+            if (config.leftEdge) {
+                val start = if (showHistory) maxOf(begin, t - geometry.sheetSeconds + 2 * geometry.period) else t
+                geometry = geometry.anchoredAt(start)
+            }
             anchored = true
             sheet = null
         }
-        if (mmPerCount == 0f) chooseScale(buffer, low, high)
+        if (mmPerCount == 0.0) chooseScale(buffer, low, high)
         val column = geometry.period / columns
         val current = geometry.sheet(t)
         val first = floor(geometry.sheetStart(current) / column + 0.5).toLong()
@@ -199,7 +230,7 @@ class DrumTape(
         if (clear) { sheet = current; painted = first }
         val strokes = ArrayList<Stroke>()
         var pen: Float? = null
-        if (mmPerCount > 0 && last > painted) {
+        if (mmPerCount != 0.0 && last > painted) {
             val from = maxOf(painted * column, begin - column)
             val data = deflection(buffer, from, last * column + column, gain, low, high)
             var previous = Float.NaN
@@ -221,7 +252,10 @@ class DrumTape(
                 if (!lo.isNaN()) {
                     val middle = (c + 0.5) * column
                     val axial = geometry.axialMm(middle).toFloat()
-                    if (!previous.isNaN()) { lo = minOf(lo, previous); hi = maxOf(hi, previous) }
+                    // a new row does not join the one before
+                    if (!previous.isNaN() && geometry.row(middle) == geometry.row(middle - column)) {
+                        lo = minOf(lo, previous); hi = maxOf(hi, previous)
+                    }
                     strokes.add(Stroke(Math.floorMod(c, columns.toLong()).toInt(), axial + lo, axial + hi))
                     previous = data.data[maxOf(0, stop - 1)]
                 }
@@ -229,63 +263,65 @@ class DrumTape(
             }
             painted = last
         }
-        if (mmPerCount > 0 && end - t > -0.5) {
+        if (mmPerCount != 0.0 && end - t > -0.5) {
             val now = deflection(buffer, t - 0.5, t + 1 / buffer.rate, gain, low, high)
             for (i in now.data.indices.reversed()) if (!now.data[i].isNaN()) { pen = now.data[i]; break }
         }
         val rest = geometry.axialMm(t)
-        return TapeUpdate(t, clear, strokes, rest + (pen ?: 0f), rest, pen != null)
+        val still = rest + config.zeroAdjustMm
+        return TapeUpdate(t, clear, strokes, if (pen != null) rest + pen else still, still, pen != null)
     }
 
-    /** Sizes the trace from the station's own data, once, so the chart stays consistent. */
+    /**
+     * The calibration describes your own instrument. The automatic size is taken from the data, once,
+     * so that the chart stays consistent.
+     */
     private fun chooseScale(buffer: SampleBuffer, low: Double, high: Double) {
+        val fixed = calibration.scale()
+        if (fixed != null) {
+            mmPerCount = fixed
+            offset = calibration.zeroOffset
+            return
+        }
         val end = buffer.endTime()
         if (end - maxOf(buffer.startTime(), end - 600) < 5) return
         val from = maxOf(buffer.startTime(), end - 600)
+        offset = 0.0
+        if (high <= low) {
+            // the middle value, so that data without auto-zero still sit on the line
+            val raw = buffer.read(from, end).data.filter { !it.isNaN() }.sorted()
+            if (raw.isEmpty()) return
+            offset = raw[raw.size / 2].toDouble()
+        }
         val data = counts(buffer, from, end, low, high)
         val typical = maxOf(amplitude(data.data, 0f, 0.9), 1f)
         mmPerCount = TYPICAL_MM / typical
     }
 
-    /** Filtered or offset-free counts for a stretch of time, including the history needed. */
+    private fun history() = config.autoZeroSeconds + if (config.damping > 0) Deflection.MAX_PEN_SECONDS else 0.0
+
+    /** Filtered counts with their zero taken out, starting early enough for the pen. */
     private fun counts(buffer: SampleBuffer, from: Double, to: Double, low: Double, high: Double): Window {
         val filtering = high > low
-        val warm = if (filtering) Bandpass.warmupSeconds(low) else ZERO_SECONDS
+        val warm = (if (filtering) Bandpass.warmupSeconds(low) else 0.0) + history()
         val window = buffer.read(from - warm, to)
-        val filtered = if (filtering) Bandpass.design(low, high, window.rate)?.apply(window.data) else null
-        val values = filtered ?: window.data.copyOf()
-        if (filtered == null) {
-            // subtract the mean of the preceding seconds, so the pen stays on its line
-            val size = (ZERO_SECONDS * window.rate).toInt().coerceAtLeast(1)
-            var sum = 0.0
-            var n = 0
-            for (i in values.indices) {
-                val raw = window.data[i]
-                if (!raw.isNaN()) { sum += raw; n++ }
-                if (i >= size) {
-                    val old = window.data[i - size]
-                    if (!old.isNaN()) { sum -= old; n-- }
-                }
-                if (!raw.isNaN()) values[i] = (raw - sum / n).toFloat()
-            }
-        }
-        val skip = ((from - window.start) * window.rate + 0.5).toInt().coerceIn(0, values.size)
-        return Window(window.start + skip / window.rate, window.rate, values.copyOfRange(skip, values.size))
+        val values = FloatArray(window.data.size) { (window.data[it] - offset).toFloat() }
+        val filtered = if (filtering) Bandpass.design(low, high, window.rate)?.apply(values) else null
+        val result = filtered ?: values
+        Deflection.autoZero(result, window.rate, config.autoZeroSeconds)
+        return Window(window.start, window.rate, result)
     }
 
     private fun deflection(buffer: SampleBuffer, from: Double, to: Double, gain: Float, low: Double,
                            high: Double): Window {
         val data = counts(buffer, from, to, low, high)
-        for (i in data.data.indices) {
-            val v = data.data[i]
-            if (!v.isNaN()) data.data[i] = (v * mmPerCount * gain).coerceIn(-LIMIT_MM, LIMIT_MM)
-        }
-        return data
+        val scale = mmPerCount * gain * calibration.stylusGain * calibration.needleSensitivity
+        val mm = Deflection.toMillimetres(data.data, data.rate, scale, config)
+        val skip = ((from - data.start) * data.rate + 0.5).toInt().coerceIn(0, mm.size)
+        return Window(data.start + skip / data.rate, data.rate, mm.copyOfRange(skip, mm.size))
     }
 
     private companion object {
-        const val TYPICAL_MM = 0.8f       // where the usual background is drawn
-        const val LIMIT_MM = 12f
-        const val ZERO_SECONDS = 10.0
+        const val TYPICAL_MM = 0.8       // where the usual background is drawn
     }
 }

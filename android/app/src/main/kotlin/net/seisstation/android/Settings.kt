@@ -2,6 +2,8 @@ package net.seisstation.android
 
 import android.content.Context
 import android.content.SharedPreferences
+import net.seisstation.core.Calibration
+import net.seisstation.core.DrumConfig
 import net.seisstation.core.Home
 import net.seisstation.core.RemoteStation
 
@@ -39,13 +41,27 @@ data class Settings(
     val detectRatio: Double = 5.0,
     val showWaves: Boolean = true,
     val drum3d: Boolean = false,
-    /** Seconds per turn of the 3D drum. */
-    val drumPeriod: Int = 60,
-    val drumDown: Boolean = false,
     val drumFollow: Boolean = false,
+    /** Camera view of the 3D drum (the name of a DrumView). */
+    val drumView: String = "ANGLE",
+    /** A second drum on the phone's Live screen, with its own view. */
+    val drumOnLive: Boolean = false,
+    val drumOnDashboard: Boolean = true,
+    val panelView: String = "FRONT",
+    val panelFollow: Boolean = false,
+    val drum: DrumConfig = DrumConfig(),
+    val calibrations: List<Calibration> = Calibration.BUILT_IN,
+    val calibrationName: String = Calibration.AUTOMATIC_NAME,
+    /** Used to look up nominal sensitivities. */
+    val shakeModel: String = "RS1D V7+",
+    val palette: String = "Inferno",
+    val railCollapsed: Boolean = false,
     /** The station shown on the main views; null for your own Shake. */
     val station: RemoteStation? = null,
 ) {
+    val calibration: Calibration
+        get() = calibrations.firstOrNull { it.name == calibrationName } ?: Calibration()
+
     val shakeConfigured: Boolean
         get() = shakeMode == ShakeMode.UDP || (shakeMode == ShakeMode.SEEDLINK && shakeHost.isNotBlank())
 
@@ -81,9 +97,18 @@ data class Settings(
             putString("detectRatio", detectRatio.toString())
             putBoolean("showWaves", showWaves)
             putBoolean("drum3d", drum3d)
-            putInt("drumPeriod", drumPeriod)
-            putBoolean("drumDown", drumDown)
             putBoolean("drumFollow", drumFollow)
+            putString("drumView", drumView)
+            putBoolean("drumOnLive", drumOnLive)
+            putBoolean("drumOnDashboard", drumOnDashboard)
+            putString("panelView", panelView)
+            putBoolean("panelFollow", panelFollow)
+            putString("drumConfig", DrumStorage.write(drum))
+            putString("calibrations", DrumStorage.write(calibrations))
+            putString("calibrationName", calibrationName)
+            putString("shakeModel", shakeModel)
+            putString("palette", palette)
+            putBoolean("railCollapsed", railCollapsed)
             putString("station", station?.let {
                 listOf(it.network, it.code, it.location, it.channel, it.latitude, it.longitude, it.distanceKm)
                     .joinToString("|")
@@ -137,9 +162,22 @@ data class Settings(
                 detectRatio = number("detectRatio", d.detectRatio),
                 showWaves = p.getBoolean("showWaves", d.showWaves),
                 drum3d = p.getBoolean("drum3d", d.drum3d),
-                drumPeriod = p.getInt("drumPeriod", d.drumPeriod).coerceIn(10, 3600),
-                drumDown = p.getBoolean("drumDown", d.drumDown),
                 drumFollow = p.getBoolean("drumFollow", d.drumFollow),
+                drumView = p.getString("drumView", d.drumView) ?: d.drumView,
+                drumOnLive = p.getBoolean("drumOnLive", d.drumOnLive),
+                drumOnDashboard = p.getBoolean("drumOnDashboard", d.drumOnDashboard),
+                panelView = p.getString("panelView", d.panelView) ?: d.panelView,
+                panelFollow = p.getBoolean("panelFollow", d.panelFollow),
+                // speed and direction were saved separately by the earlier version
+                drum = DrumStorage.readConfig(p.getString("drumConfig", null), d.drum.copy(
+                    secondsPerTurn = p.getInt("drumPeriod", 60).toDouble(),
+                    frontDown = p.getBoolean("drumDown", false),
+                ).limited()),
+                calibrations = DrumStorage.readProfiles(p.getString("calibrations", null)),
+                calibrationName = p.getString("calibrationName", d.calibrationName) ?: d.calibrationName,
+                shakeModel = p.getString("shakeModel", d.shakeModel) ?: d.shakeModel,
+                palette = p.getString("palette", d.palette) ?: d.palette,
+                railCollapsed = p.getBoolean("railCollapsed", d.railCollapsed),
                 station = station,
             )
         }

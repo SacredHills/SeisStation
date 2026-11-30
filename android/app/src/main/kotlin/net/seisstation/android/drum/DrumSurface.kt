@@ -15,8 +15,8 @@ import javax.microedition.khronos.egl.EGLDisplay
  * brings back the chosen view.
  */
 @SuppressLint("ViewConstructor")
-class DrumSurface(context: Context, paper: DrumPaper) : GLSurfaceView(context) {
-    val drum = DrumRenderer(paper)
+class DrumSurface(context: Context) : GLSurfaceView(context) {
+    val drum = DrumRenderer()
     private var running = false
     private var lastX = 0f
     private var lastY = 0f
@@ -34,8 +34,9 @@ class DrumSurface(context: Context, paper: DrumPaper) : GLSurfaceView(context) {
     private val zoom = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(detector: ScaleGestureDetector): Boolean {
             val factor = detector.scaleFactor
-            if (factor > 0) synchronized(drum.camera) {
-                drum.camera.distance = (drum.camera.distance / factor).coerceIn(60f, 3000f)
+            val camera = drum.input?.camera ?: return true
+            if (factor > 0) synchronized(camera) {
+                camera.distance = (camera.distance / factor).coerceIn(60f, 3000f)
             }
             return true
         }
@@ -44,7 +45,7 @@ class DrumSurface(context: Context, paper: DrumPaper) : GLSurfaceView(context) {
     private val taps = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent) = true
         override fun onDoubleTap(e: MotionEvent): Boolean {
-            drum.show(drum.view)
+            drum.input?.camera?.let { it.show(it.view) }
             return true
         }
     })
@@ -96,17 +97,18 @@ class DrumSurface(context: Context, paper: DrumPaper) : GLSurfaceView(context) {
         if (count == 0) return true
         x /= count
         y /= count
-        if (event.actionMasked == MotionEvent.ACTION_MOVE && count == fingers) {
+        val camera = drum.input?.camera
+        if (camera != null && event.actionMasked == MotionEvent.ACTION_MOVE && count == fingers) {
             val dx = x - lastX
             val dy = y - lastY
-            if (count == 1) synchronized(drum.camera) {
-                drum.camera.yaw -= dx / density * 0.35f
-                drum.camera.pitch = (drum.camera.pitch - dy / density * 0.35f).coerceIn(-89f, 89f)
+            if (count == 1) synchronized(camera) {
+                camera.yaw -= dx / density * 0.35f
+                camera.pitch = (camera.pitch - dy / density * 0.35f).coerceIn(-89f, 89f)
             } else {
-                val k = drum.millimetresPerPixel()
-                synchronized(drum.camera) {
-                    drum.camera.panX += dx * k
-                    drum.camera.panY -= dy * k
+                val k = drum.millimetresPerPixel(camera)
+                synchronized(camera) {
+                    camera.panX += dx * k
+                    camera.panY -= dy * k
                 }
             }
         }

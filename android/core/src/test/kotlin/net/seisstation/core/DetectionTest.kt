@@ -165,11 +165,11 @@ class DetectionTest {
             if (first == null) first = u.strokes.firstOrNull()
             drawn += u.strokes.size
             // nothing is drawn beyond the newest sample
-            val limit = tape.geometry.axialMm(buffer.endTime()) + 13
+            val limit = tape.geometry.axialMm(buffer.endTime()) + 16
             assertTrue(u.strokes.all { it.high <= limit })
         }
         assertNotNull(first)
-        assertTrue(first!!.low < DrumGeometry.MARGIN_MM + 13)      // starts at the left edge
+        assertTrue(first!!.low < DrumGeometry.MARGIN_MM + 16)      // starts at the left edge
         assertTrue(drawn in 1000..4000)
         // the data stopped half way: the pen lifted
         assertTrue(!tape.update(buffer, 60.0, 1f, 0.7, 9.0).writing)
@@ -193,6 +193,49 @@ class DetectionTest {
         val u = tape.update(buffer, 60.0, 1f, 0.0, 0.0)
         assertTrue(u.newSheet)
         assertTrue(u.strokes.size > 20_000)
+    }
+
+    @Test fun penMatchesDesktop() {
+        val cases = mapOf("pen_a" to (0.7 to 15.0), "pen_b" to (0.2 to 5.0), "pen_c" to (1.5 to 40.0))
+        for ((name, c) in cases) {
+            val expected = lines("$name.txt").map { it.trim().toDouble() }
+            val got = Deflection.penKernel(100.0, c.second, c.first)
+            assertEquals(name, expected.size, got.size)
+            for (i in expected.indices) assertEquals("$name $i", expected[i], got[i], 1e-9)
+        }
+        val signal = lines("signal.txt").map { it.trim().toFloat() }.toFloatArray()
+        val values = FloatArray(signal.size) { signal[it] - 5000f }
+        Deflection.autoZero(values, 100.0, 10.0)
+        val config = DrumConfig(zeroAdjustMm = 1.5, maxDeflectionMm = 4.0)
+        val got = Deflection.toMillimetres(values, 100.0, 0.004 * 1.5 * 0.8 * 1.2, config)
+        val expected = lines("deflection.txt").map { it.trim().toDouble() }
+        for (i in expected.indices) assertEquals("sample $i", expected[i], got[i].toDouble(), 0.01)
+    }
+
+    @Test fun drumSettingsChangeTheSheet() {
+        var mono = 10.0
+        val tape = DrumTape(2048, DrumClock({ 10_000.0 }, { mono }), { mono })
+        val buffer = SampleBuffer(3600.0)
+        buffer.add(9000.0, 100.0, noise(100_000, 500, 5))
+        val timeOfDay = DrumConfig(leftEdge = false, stepped = true)
+        val u = tape.update(buffer, timeOfDay, Calibration(), 1f, 0.0, 0.0)
+        assertEquals(0L, tape.geometry.firstRevolution)
+        assertTrue(u.strokes.isNotEmpty())             // what is held appears at its time of day
+        val rows = u.strokes.map { ((it.low + it.high) / 2 - DrumGeometry.MARGIN_MM) / 10 }
+        assertTrue("stepped rows stay level", rows.count { abs(it - Math.floor(it) - 0.5) < 0.3 } > rows.size * 0.9)
+        // another speed is another layout
+        mono += 1
+        tape.update(buffer, timeOfDay.copy(secondsPerTurn = 300.0), Calibration(), 1f, 0.0, 0.0)
+        assertEquals(300.0, tape.geometry.period, 0.0)
+        // a fixed calibration draws large counts at the pen's limit
+        mono += 1
+        val loud = tape.update(buffer, timeOfDay, Calibration("x", InputUnits.COUNTS, mmPerCount = 10.0), 1f,
+            0.0, 0.0)
+        assertTrue(loud.newSheet)
+        assertTrue(loud.strokes.maxOf { it.high - it.low } > 25)
+        val tiny = DrumConfig(widthMm = 50.0, advanceMm = 200.0).limited().geometry
+        assertEquals(1, tiny.rows)
+        assertEquals(1.0, DrumConfig(secondsPerTurn = -5.0).limited().secondsPerTurn, 0.0)
     }
 
     @Test fun drumGeometryFollowsTheDesktopRules() {

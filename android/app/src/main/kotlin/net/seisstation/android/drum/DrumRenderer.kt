@@ -11,38 +11,18 @@ import javax.microedition.khronos.opengles.GL10
 import kotlin.math.sqrt
 import kotlin.math.tan
 
-/** Where the viewer stands: degrees up/down and around, distance and the point looked at. */
-data class Camera(
-    var pitch: Float = -22f,
-    var yaw: Float = -24f,
-    var distance: Float = 620f,
-    var panX: Float = 0f,
-    var panY: Float = 0f,
-)
-
-enum class DrumView(val label: String, val pitch: Float, val yaw: Float, val distance: Float) {
-    ANGLE("Angle", -22f, -24f, 620f),
-    FRONT("Front", 0f, 0f, 560f),
-    SIDE("Side", -8f, -72f, 620f),
-    NEEDLE("Needle", -8f, -10f, 230f),
-}
-
 /** What the drawing thread needs for a frame. */
 class DrumInput(
-    val update: (DrumPaper) -> TapeUpdate,
+    val paper: DrumPaper,
+    val camera: Camera,
+    val update: () -> TapeUpdate,
     val frontDown: Boolean,
     val follow: Boolean,
 )
 
 /** Draws the drum, its supports and the pen with OpenGL ES 2. */
-class DrumRenderer(private val paper: DrumPaper) : GLSurfaceView.Renderer {
+class DrumRenderer : GLSurfaceView.Renderer {
     @Volatile var input: DrumInput? = null
-
-    /** Guarded by itself: touched by gestures on the main thread. */
-    val camera = Camera()
-    @Volatile var view = DrumView.ANGLE
-        private set
-    @Volatile private var aim = false
 
     private var program = 0
     private var texture = 0
@@ -58,10 +38,12 @@ class DrumRenderer(private val paper: DrumPaper) : GLSurfaceView.Renderer {
     private var width = 1
     private var height = 1
     private var upload = true
-    private var targetX = 0f
+    private var shownPaper: DrumPaper? = null
+    private var paperMesh: Mesh? = null
+    private var paperShape = ""
+    private var radius = 95.5f
+    private var drumWidth = 300f
 
-    private lateinit var paperUp: Mesh
-    private lateinit var paperDown: Mesh
     private val cylinder by lazy { Mesh.cylinder() }
     private val cone by lazy { Mesh.cone() }
     private val cube by lazy { Mesh.cube() }
@@ -75,25 +57,14 @@ class DrumRenderer(private val paper: DrumPaper) : GLSurfaceView.Renderer {
     private val inverse = FloatArray(16)
     private val normals = FloatArray(16)
 
-    fun show(chosen: DrumView) {
-        view = chosen
-        synchronized(camera) {
-            camera.pitch = chosen.pitch
-            camera.yaw = chosen.yaw
-            camera.distance = chosen.distance
-            camera.panX = 0f
-            camera.panY = 0f
-        }
-        aim = true
-    }
-
     /** Millimetres on screen that one pixel of finger movement stands for. */
-    fun millimetresPerPixel(): Float =
-        synchronized(camera) { 2 * camera.distance * fit() * tan(Math.toRadians(FOV / 2.0)).toFloat() / height }
+    fun millimetresPerPixel(camera: Camera): Float =
+        synchronized(camera) { 2 * camera.distance * fit(camera) * tan(Math.toRadians(FOV / 2.0)).toFloat() / height }
 
-    /** Narrow screens stand further back so that the whole drum fits. */
-    private fun fit(): Float =
-        if (view == DrumView.NEEDLE) 1f else maxOf(1f, 1.15f / (width.toFloat() / height))
+    /** Larger drums and narrow screens need the viewer further back so that everything fits. */
+    private fun fit(camera: Camera): Float =
+        if (camera.view == DrumView.NEEDLE) 1f
+        else maxOf(drumWidth / 300f, radius / 95.5f) * maxOf(1f, 1.15f / (width.toFloat() / height))
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         program = link(VERTEX, FRAGMENT)
@@ -105,8 +76,6 @@ class DrumRenderer(private val paper: DrumPaper) : GLSurfaceView.Renderer {
         uColor = GLES20.glGetUniformLocation(program, "uColor")
         uPaper = GLES20.glGetUniformLocation(program, "uPaper")
         uShine = GLES20.glGetUniformLocation(program, "uShine")
-        paperUp = Mesh.paper(RADIUS, WIDTH, -1)
-        paperDown = Mesh.paper(RADIUS, WIDTH, 1)
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
         texture = ids[0]
@@ -129,9 +98,14 @@ class DrumRenderer(private val paper: DrumPaper) : GLSurfaceView.Renderer {
         GLES20.glClearColor(0.043f, 0.055f, 0.078f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         val now = input ?: return
+        val paper = now.paper
+        if (paper !== shownPaper) {
+            shownPaper = paper
+            upload = true
+        }
         val state: TapeUpdate
         synchronized(paper) {
-            state = now.update(paper)
+            state = now.update()
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture)
             val dirty = paper.changed
             if (upload || (dirty != null && dirty.width() > paper.width / 2)) {
@@ -144,25 +118,27 @@ class DrumRenderer(private val paper: DrumPaper) : GLSurfaceView.Renderer {
             }
         }
         val geometry = paper.tape.geometry
-        val half = geometry.widthMm.toFloat() / 2
+        radius = geometry.radiusMm.toFloat()
+        drumWidth = geometry.widthMm.toFloat()
+        val half = drumWidth / 2
         val rest = state.restMm.toFloat() - half
         val tip = state.penMm.toFloat() - half
 
-        // aim at the needle once for the close view, or keep following it
-        if (now.follow) targetX += (rest - targetX) * 0.15f
-        else if (aim) targetX = if (view == DrumView.NEEDLE) rest else 0f
-        aim = false
-
+        val camera = now.camera
         Matrix.setIdentityM(viewing, 0)
         synchronized(camera) {
-            val distance = camera.distance * fit()
-            Matrix.perspectiveM(projection, 0, FOV, width.toFloat() / height, 5f, 8000f)
+            // aim at the needle once for the close view, or keep following it
+            if (now.follow) camera.targetX += (rest - camera.targetX) * 0.15f
+            else if (camera.aim) camera.targetX = if (camera.view == DrumView.NEEDLE) rest else 0f
+            camera.aim = false
+            val distance = camera.distance * fit(camera)
+            Matrix.perspectiveM(projection, 0, FOV, width.toFloat() / height, 5f, 40000f)
             Matrix.translateM(viewing, 0, camera.panX, camera.panY, -distance)
             Matrix.rotateM(viewing, 0, -camera.pitch, 1f, 0f, 0f)
             Matrix.rotateM(viewing, 0, -camera.yaw, 0f, 1f, 0f)
             // the close view looks at the paper under the needle, not at the axle
-            val depth = if (view == DrumView.NEEDLE) RADIUS else 0f
-            Matrix.translateM(viewing, 0, -targetX, 8f, -depth)
+            val depth = if (camera.view == DrumView.NEEDLE) radius else 0f
+            Matrix.translateM(viewing, 0, -camera.targetX, 8f, -depth)
         }
         Matrix.multiplyMM(viewProjection, 0, projection, 0, viewing, 0)
 
@@ -173,31 +149,39 @@ class DrumRenderer(private val paper: DrumPaper) : GLSurfaceView.Renderer {
         val direction = if (now.frontDown) 1 else -1
         Matrix.setRotateM(spin, 0, direction * (geometry.turn(state.time) * 360).toFloat(), 1f, 0f, 0f)
         GLES20.glUniform1f(uPaper, 1f)
-        draw(if (direction > 0) paperDown else paperUp, spin, WHITE)
+        // front moving up: u runs downward on the drum
+        val around = if (now.frontDown) 1 else -1
+        val shape = "$radius $drumWidth $around"
+        if (shape != paperShape) {
+            paperShape = shape
+            paperMesh = Mesh.paper(radius, drumWidth, around)
+        }
+        draw(paperMesh!!, spin, WHITE)
         GLES20.glUniform1f(uPaper, 0f)
 
-        val w = WIDTH
+        val w = drumWidth
+        val r = radius
         for (side in listOf(-1f, 1f)) {
-            turning(cylinder, side * (w / 2 + 5), 0f, 0f, 10f, RADIUS + 3, RADIUS + 3, BRASS, 0.5f)
+            turning(cylinder, side * (w / 2 + 5), 0f, 0f, 10f, r + 3, r + 3, BRASS, 0.5f)
             turning(cylinder, side * (w / 2 + 11), 0f, 0f, 5f, 21f, 21f, STEEL, 0.6f)
             turning(cube, side * (w / 2 + 14), 12f, 0f, 3f, 7f, 7f, DARK, 0.2f)
             // bearing supports
-            box(side * (w / 2 + 34), -(RADIUS + 22) / 2, 0f, 14f, RADIUS + 22, 50f, DARK)
+            box(side * (w / 2 + 34), -(r + 22) / 2, 0f, 14f, r + 22, 50f, DARK)
             part(cylinder, side * (w / 2 + 34), 0f, 0f, 18f, 18f, 18f, STEEL, 0.6f)
             // posts of the lead rail
-            box(side * (w / 2 + 28), -(RADIUS + 68) / 2, RADIUS + 52, 8f, RADIUS - 24, 8f, DARK)
+            box(side * (w / 2 + 28), -(r + 68) / 2, r + 52, 8f, maxOf(r - 24, 4f), 8f, DARK)
         }
         turning(cylinder, 0f, 0f, 0f, w + 96, 7f, 7f, STEEL, 0.6f)
-        box(0f, -RADIUS - 34, 20f, w + 140, 24f, 2 * RADIUS + 100, WOOD)
-        box(0f, -RADIUS - 50, 20f, w + 164, 10f, 2 * RADIUS + 124, DARK)
-        part(cylinder, 0f, -46f, RADIUS + 52, w + 60, 3.5f, 3.5f, STEEL, 0.6f)
+        box(0f, -r - 34, 20f, w + 140, 24f, 2 * r + 100, WOOD)
+        box(0f, -r - 50, 20f, w + 164, 10f, 2 * r + 124, DARK)
+        part(cylinder, 0f, -46f, r + 52, w + 60, 3.5f, 3.5f, STEEL, 0.6f)
 
         // carriage, pivot, arm and needle; the tip rests on the paper in front
-        box(rest, -46f, RADIUS + 52, 22f, 18f, 18f, DARK)
-        between(cylinder, rest, -40f, RADIUS + 52, rest, -20f, RADIUS + 52, 4.5f, BRASS)
-        between(cylinder, rest, -20f, RADIUS + 52, tip, 0f, RADIUS + 15, 1.8f, BRASS)
-        between(cone, tip, 0f, RADIUS + 15, tip, 0f, RADIUS + 0.4f, 2.6f, STEEL)
-        part(cube, tip, 0f, RADIUS + 1.2f, 2.6f, 2.6f, 2.6f, if (state.writing) RED else GREY, 0f)
+        box(rest, -46f, r + 52, 22f, 18f, 18f, DARK)
+        between(cylinder, rest, -40f, r + 52, rest, -20f, r + 52, 4.5f, BRASS)
+        between(cylinder, rest, -20f, r + 52, tip, 0f, r + 15, 1.8f, BRASS)
+        between(cone, tip, 0f, r + 15, tip, 0f, r + 0.4f, 2.6f, STEEL)
+        part(cube, tip, 0f, r + 1.2f, 2.6f, 2.6f, 2.6f, if (state.writing) RED else GREY, 0f)
     }
 
     private fun box(x: Float, y: Float, z: Float, sx: Float, sy: Float, sz: Float, color: FloatArray) =
@@ -294,8 +278,6 @@ class DrumRenderer(private val paper: DrumPaper) : GLSurfaceView.Renderer {
 
     private companion object {
         const val FOV = 40f
-        const val RADIUS = (600.0 / (2 * Math.PI)).toFloat()
-        const val WIDTH = 300f
 
         fun rgb(value: Int) = floatArrayOf((value shr 16 and 255) / 255f, (value shr 8 and 255) / 255f,
             (value and 255) / 255f)
