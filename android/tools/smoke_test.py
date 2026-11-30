@@ -54,6 +54,7 @@ def wait_for(pattern, seconds=60):
         for text, centre in seen:
             if text == "Wait":
                 tap(centre)
+                start()
         time.sleep(3)
     raise SystemExit(f"never saw {pattern!r}; on screen: {[t for t, _ in seen]}")
 
@@ -115,6 +116,10 @@ def main(apk):
     time.sleep(5)
     for scale in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
         adb("shell", "settings", "put", "global", scale, "0")
+    # a freshly booted emulator is slow enough for its own launcher to be reported as not responding
+    adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
+    time.sleep(30)
+    adb("shell", "am", "broadcast", "-a", "android.intent.action.CLOSE_SYSTEM_DIALOGS", check=False)
     adb("install", "-r", apk)
     adb("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
     adb("logcat", "-c")
