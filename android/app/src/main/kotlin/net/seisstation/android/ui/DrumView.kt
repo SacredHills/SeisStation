@@ -25,6 +25,8 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -96,7 +98,7 @@ fun DrumPanel(engine: Engine, modifier: Modifier = Modifier) {
         val text = TextStyle(color = Label, fontSize = 11.sp)
         Canvas(
             Modifier.fillMaxWidth().weight(1f).padding(horizontal = 4.dp).background(Paper).clipToBounds()
-                .onSizeChanged { width = it.width },
+                .semantics { contentDescription = "Drum chart" }.onSizeChanged { width = it.width },
         ) {
             if (size.width <= margin + 10 || size.height < 40) return@Canvas
             val current = page

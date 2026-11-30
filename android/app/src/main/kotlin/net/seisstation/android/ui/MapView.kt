@@ -42,6 +42,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -154,7 +156,8 @@ fun MapPanel(engine: Engine, onStation: () -> Unit, modifier: Modifier = Modifie
         }
         Box(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF0E1B2C))) {
             Canvas(
-                Modifier.fillMaxSize().clipToBounds().onSizeChanged { mapSize = it }
+                Modifier.fillMaxSize().clipToBounds().semantics { contentDescription = "Earthquake map" }
+                    .onSizeChanged { mapSize = it }
                     .pointerInput(density) {
                         detectTransformGestures { centroid, pan, gestureZoom, _ ->
                             val old = pxPerUnit(zoom)

@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -107,7 +109,7 @@ fun WaveformPanel(engine: Engine, modifier: Modifier = Modifier) {
         val label = TextStyle(color = Muted, fontSize = 11.sp)
         Canvas(
             Modifier.fillMaxWidth().weight(1f).padding(horizontal = 4.dp).clipToBounds()
-                .onSizeChanged { width = it.width },
+                .semantics { contentDescription = "Waveform" }.onSizeChanged { width = it.width },
         ) {
             if (size.width < 60 || size.height < 40) return@Canvas
             for (i in 1..3) drawLine(Grid, Offset(0f, size.height * i / 4), Offset(size.width, size.height * i / 4))
@@ -212,7 +214,10 @@ fun SpectrogramPanel(engine: Engine, modifier: Modifier = Modifier) {
         val measurer = rememberTextMeasurer()
         val label = TextStyle(color = Color.White, fontSize = 11.sp, background = Color(0x99000000))
         Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 4.dp)) {
-            Canvas(Modifier.fillMaxSize().clipToBounds().onSizeChanged { width = it.width }) {
+            Canvas(
+                Modifier.fillMaxSize().clipToBounds().semantics { contentDescription = "Spectrogram" }
+                    .onSizeChanged { width = it.width },
+            ) {
                 if (size.width < 60 || size.height < 40) return@Canvas
                 val p = image
                 if (p == null) {

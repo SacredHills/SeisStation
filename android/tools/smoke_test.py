@@ -81,25 +81,35 @@ def alive():
         raise SystemExit("the app crashed")
 
 
-def count(colour, tolerance=45):
-    """Share of screen pixels close to a colour."""
-    image = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p", binary=True))).convert("RGB")
-    image = image.resize((image.width // 2, image.height // 2), Image.NEAREST)
+def area(name):
+    """Screen rectangle of the chart with this description."""
+    for _ in range(10):
+        nodes()
+        for node in ET.fromstring(adb("shell", "cat", "/sdcard/ui.xml")).iter("node"):
+            if node.get("content-desc") == name:
+                return tuple(map(int, re.findall(r"-?\d+", node.get("bounds"))))
+        time.sleep(3)
+    raise SystemExit(f"no {name!r} on screen")
+
+
+def share(name, colour, tolerance):
+    """Part of a chart's pixels close to a colour."""
+    box = area(name)
+    image = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p", binary=True))).convert("RGB").crop(box)
     r, g, b = colour
-    hits = sum(1 for p in image.getdata()
-               if abs(p[0] - r) + abs(p[1] - g) + abs(p[2] - b) <= tolerance)
-    return hits / (image.width * image.height)
+    hits = sum(1 for p in image.getdata() if abs(p[0] - r) + abs(p[1] - g) + abs(p[2] - b) <= tolerance)
+    return hits / max(1, image.width * image.height)
 
 
-def need(what, colour, share, seconds=60, tolerance=45):
+def need(name, what, colour, least, seconds=60, tolerance=45):
     deadline = time.time() + seconds
     while True:
-        got = count(colour, tolerance)
-        if got >= share:
-            print(f"  {what}: {got:.4%} of the screen")
+        got = share(name, colour, tolerance)
+        if got >= least:
+            print(f"  {what}: {got:.2%} of the {name.lower()}")
             return
         if time.time() > deadline:
-            raise SystemExit(f"{what} is missing: {got:.4%} of the screen, expected {share:.4%}")
+            raise SystemExit(f"{what} is missing: {got:.2%} of the {name.lower()}, expected {least:.2%}")
         time.sleep(5)
 
 
@@ -149,7 +159,7 @@ def main(apk):
     open_tab("Quakes")
     wait_for(r"in the last 24 h", 90)
     tap(wait_for("^Home$"))
-    need("map land", LAND, 0.03, 120, 12)
+    need("Earthquake map", "land", LAND, 0.03, 120, 12)
 
     open_tab("Stations")
     wait_for(r"\d+ stations streaming within", 180)
@@ -169,17 +179,17 @@ def main(apk):
                 raise
             print(problem)
             open_tab("Stations")
-    need("waveform", WAVE, 0.002)
-    need("spectrogram", SPECTRUM, 0.002, 90, 60)
+    need("Waveform", "trace", WAVE, 0.005)
+    need("Spectrogram", "signal colours", SPECTRUM, 0.01, 90, 60)
     open_tab("Drum")
-    need("drum paper", PAPER, 0.15, 60, 12)
-    need("drum trace", INK, 0.002, 60, 60)
+    need("Drum chart", "paper", PAPER, 0.4, 60, 12)
+    need("Drum chart", "trace", INK, 0.003, 60, 60)
 
     print("away and back")
     adb("shell", "input", "keyevent", "KEYCODE_HOME")
     time.sleep(8)
     start()
-    need("drum trace", INK, 0.002, 90, 60)
+    need("Drum chart", "trace", INK, 0.003, 90, 60)
 
     print("phone on its side")
     adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
@@ -199,10 +209,10 @@ def main(apk):
     wait_for(r"in the last 24 h", 90)
     wait_for("^Receiving ", 120)
     tap(wait_for("^Home$"))
-    need("dashboard drum", PAPER, 0.05, 90, 12)
-    need("dashboard trace", INK, 0.0005, 90, 60)
-    need("dashboard map", LAND, 0.02, 90, 12)
-    need("dashboard waveform", WAVE, 0.0005, 90)
+    need("Drum chart", "paper", PAPER, 0.4, 90, 12)
+    need("Drum chart", "trace", INK, 0.003, 90, 60)
+    need("Earthquake map", "land", LAND, 0.03, 90, 12)
+    need("Waveform", "trace", WAVE, 0.005, 90)
     print("tablet upright")
     adb("shell", "wm", "size", "1600x2560")
     time.sleep(8)
