@@ -70,8 +70,13 @@ def open_tab(name):
     if not matches:
         wait_for(f"^{name}$", 20)
         matches = [c for t, c in nodes() if t == name]
-    # the navigation bar is lowest on a phone, the rail leftmost on a tablet
-    tap(max(matches, key=lambda c: c[1] - c[0]))
+    # the navigation bar is lowest on a phone, the rail leftmost on a tablet (where the map
+    # also has a "Stations" button)
+    width, height = screen_size()
+    if min(width, height) >= 1200:
+        tap(min(matches, key=lambda c: c[0]))
+    else:
+        tap(max(matches, key=lambda c: c[1] - c[0]))
 
 
 def alive():
@@ -369,7 +374,7 @@ def main(apk):
     left = area("Drum chart")[0]
     tap_description("Hide side bar")
     area("Show side bar")
-    absent("Stations", "Settings")
+    absent("Dashboard", "Settings")
     wider = area("Drum chart")[0]
     print(f"  drum chart starts at {left}, then {wider}")
     if wider >= left:
