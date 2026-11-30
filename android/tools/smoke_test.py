@@ -165,9 +165,16 @@ def absent(*labels):
             raise SystemExit(f"{label!r} should not be on this screen")
 
 
-def steady(name, colour, tolerance, before, what, allowed=0.08):
+def look(when):
+    got = share("Earthquake map", LAND, 12, 0.5)
+    notes = [t for t, _ in nodes() if re.search("wave|earthquake|Watching", t)]
+    print(f"  {when}: land {got:.2%} in the middle of {area('Earthquake map')}; notes {notes}")
+    return got
+
+
+def steady(name, colour, tolerance, before, what, allowed=0.08, middle=1.0):
     time.sleep(3)
-    now = share(name, colour, tolerance)
+    now = share(name, colour, tolerance, middle)
     print(f"  {what}: {before:.2%} before, {now:.2%} after changing tabs")
     if abs(now - before) > allowed:
         raise SystemExit(f"{what} did not stay as it was left")
@@ -269,15 +276,16 @@ def main(apk):
     front = share("3D drum", PAPER_3D, 30)
     # turn it with a finger; it must stay turned after looking at something else
     x0, y0, x1, y1 = area("3D drum")
-    swipe((x0 + x1) // 2, (y0 + y1) // 2, x0 + 40, y0 + 40)
+    # sideways only: dragging upward would look from under the base, where no paper shows
+    swipe(x0 + (x1 - x0) * 0.75, (y0 + y1) // 2, x0 + (x1 - x0) * 0.25, (y0 + y1) // 2)
     time.sleep(3)
     turned = share("3D drum", PAPER_3D, 30)
     print(f"  paper facing the front {front:.2%}, turned {turned:.2%}")
-    if abs(front - turned) < 0.05:
+    if abs(front - turned) < 0.02 or turned < 0.005:
         raise SystemExit("dragging did not turn the drum")
     open_tab("Live")
     open_tab("Drum")
-    steady("3D drum", PAPER_3D, 30, turned, "drum view")
+    steady("3D drum", PAPER_3D, 30, turned, "drum view", 0.02)
     alive()
 
     print("rainbow spectrogram")
@@ -289,12 +297,17 @@ def main(apk):
 
     print("map stays as left")
     open_tab("Quakes")
+    # switch following on, then off again: after that nothing but you moves the map
+    tap(wait_for("^Follow$", 20))
+    tap(wait_for("^Follow$", 20))
     tap(wait_for("^World$", 20))
     time.sleep(5)
-    world = share("Earthquake map", LAND, 12)
+    # the middle only: notices and the wave legend come and go along the edges
+    world = look("world view")
     open_tab("Live")
     open_tab("Quakes")
-    steady("Earthquake map", LAND, 12, world, "map view", 0.04)
+    steady("Earthquake map", LAND, 12, world, "map view", 0.04, 0.5)
+    look("after changing tabs")
 
     print("watching for waves")
     open_tab("Quakes")

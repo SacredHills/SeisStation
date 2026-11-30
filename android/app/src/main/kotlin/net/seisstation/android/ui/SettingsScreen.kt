@@ -258,6 +258,10 @@ private fun GeneralSettings(engine: Engine, modifier: Modifier) {
         if (filterMessage.isNotEmpty()) Note(filterMessage)
         Note("Spectrogram colours")
         ChipRow { spectrogramPalettes.forEach { p -> Chip(p, s.palette == p) { engine.change { it.copy(palette = p) } } } }
+        Toggle("Map follows the newest earthquake", s.followNewest) { on ->
+            engine.mapView.moved = false
+            engine.change { it.copy(followNewest = on) }
+        }
         Toggle("Keep the screen on", s.keepScreenOn) { on -> engine.change { it.copy(keepScreenOn = on) } }
 
         Heading("About")

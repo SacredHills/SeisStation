@@ -132,7 +132,7 @@ fun MapPanel(engine: Engine, onStation: () -> Unit, modifier: Modifier = Modifie
     LaunchedEffect(newest?.id) {
         if (newest != null && newest.id != memory.followed) {
             memory.followed = newest.id
-            if (selected == null && !memory.moved) show(newest.latitude, newest.longitude, 4f)
+            if (selected == null && settings.followNewest && !memory.moved) show(newest.latitude, newest.longitude, 4f)
         }
     }
     LaunchedEffect(selected) {
@@ -149,7 +149,7 @@ fun MapPanel(engine: Engine, onStation: () -> Unit, modifier: Modifier = Modifie
         if (stamp != memory.followedEstimate &&
             System.currentTimeMillis() / 1000.0 - latest.updated < NOTICE_SECONDS) {
             memory.followedEstimate = stamp
-            if (selected == null && !memory.moved) {
+            if (selected == null && settings.followNewest && !memory.moved) {
                 memory.centerX = worldX(latest.longitude); memory.centerY = worldY(latest.latitude); memory.zoom = 4.8f
             }
         }
@@ -194,12 +194,22 @@ fun MapPanel(engine: Engine, onStation: () -> Unit, modifier: Modifier = Modifie
                     label = { Text("Home") })
             }
             newest?.let { q ->
-                // "Latest" also lets the map follow new events again
+                // "Latest" also ends the pause after moving the map yourself
                 AssistChip(onClick = {
                     memory.moved = false
                     engine.selectedQuake.value = null
                     show(q.latitude, q.longitude, 5f)
                 }, label = { Text("Latest") })
+            }
+            // lit while the map will move to new earthquakes
+            val following = settings.followNewest && !memory.moved
+            Chip("Follow", following) {
+                memory.moved = false
+                engine.change { it.copy(followNewest = !following) }
+                if (!following) newest?.let {
+                    engine.selectedQuake.value = null
+                    show(it.latitude, it.longitude, 4f)
+                }
             }
             Chip("Faults", settings.showFaults) { engine.change { it.copy(showFaults = !it.showFaults) } }
             Chip("Stations", settings.showStations) { engine.change { it.copy(showStations = !it.showStations) } }

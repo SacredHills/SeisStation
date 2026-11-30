@@ -58,8 +58,8 @@ class MapMemory {
     var centerY by mutableStateOf(0f)
     var zoom by mutableStateOf(0f)
 
-    /** You moved the map yourself, so new events no longer move it until you press Latest. */
-    var moved = false
+    /** You moved the map yourself, so new events leave it alone until you press Latest or Follow. */
+    var moved by mutableStateOf(false)
     var followed = ""
     var followedEstimate = 0
     var lastSelected = ""

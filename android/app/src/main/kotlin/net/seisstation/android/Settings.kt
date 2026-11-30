@@ -24,6 +24,8 @@ data class Settings(
     val showFaults: Boolean = false,
     val showStations: Boolean = true,
     val showRadius: Boolean = true,
+    /** The map moves to new earthquakes. */
+    val followNewest: Boolean = true,
     val keepScreenOn: Boolean = false,
     val filterOn: Boolean = false,
     val filterLow: Double = 0.7,
@@ -82,6 +84,7 @@ data class Settings(
             putBoolean("showFaults", showFaults)
             putBoolean("showStations", showStations)
             putBoolean("showRadius", showRadius)
+            putBoolean("followNewest", followNewest)
             putBoolean("keepScreenOn", keepScreenOn)
             putBoolean("filterOn", filterOn)
             putString("filterLow", filterLow.toString())
@@ -147,6 +150,7 @@ data class Settings(
                 showFaults = p.getBoolean("showFaults", d.showFaults),
                 showStations = p.getBoolean("showStations", d.showStations),
                 showRadius = p.getBoolean("showRadius", d.showRadius),
+                followNewest = p.getBoolean("followNewest", d.followNewest),
                 keepScreenOn = p.getBoolean("keepScreenOn", d.keepScreenOn),
                 filterOn = p.getBoolean("filterOn", d.filterOn),
                 filterLow = number("filterLow", d.filterLow),

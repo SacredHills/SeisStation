@@ -74,7 +74,9 @@ uses the channel, gain, filter, colour, thickness, line length and hours.
 ## Screens
 
 On a tablet, **«** at the top of the side bar folds it away and **»** brings it back. The map stays where
-you left it; once you move it yourself it stops jumping to new earthquakes until you press **Latest**.
+you left it. **Follow** above the map (or the switch in **Settings, General**) turns following the newest
+earthquake off or on. Moving the map yourself also pauses following until you press **Latest** or
+**Follow**.
 **Settings, General** has the spectrogram colours, including **Rainbow**.
 
 ## Limits
