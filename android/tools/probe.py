@@ -32,8 +32,32 @@ def stamp(m):
     return f"{t.year},{t.month},{t.day},{t.hour},{t.minute},{t.second}"
 one = ["STATION PASC CI", "SELECT 00BHZ.D"]
 print("now", now)
-for sta in ("SSS", "RVR", "MLS", "FON"):
-    for sel in ("HHZ.D", "--HHZ.D", "??HHZ.D", "HHZ"):
-        run(f"{sta} {sel} DATA", [f"STATION {sta} CI", f"SELECT {sel}", "DATA"], 14)
-    run(f"{sta} --HHZ TIME", [f"STATION {sta} CI", "SELECT --HHZ.D", f"TIME {stamp(5)}"], 8)
-    run(f"{sta} all channels", [f"STATION {sta} CI", "DATA"], 12)
+import re, urllib.request, gzip
+def info(what):
+    s = socket.create_connection(("rtserve.earthscope.org", 18000), timeout=60)
+    f = s.makefile("rb"); t = time.time()
+    s.sendall(b"HELLO\r\n"); f.readline(); f.readline()
+    s.sendall(f"INFO {what}\r\n".encode())
+    xml = bytearray(); packets = 0
+    while True:
+        head = f.read(8)
+        if not head.startswith(b"SLINFO"): print("other", head); break
+        rec = f.read(512); packets += 1
+        off = int.from_bytes(rec[44:46], "big"); n = int.from_bytes(rec[30:32], "big")
+        xml += rec[off:off+n]
+        if head[7:8] != b"*": break
+    text = xml.decode("ascii", "replace")
+    print(what, packets, "packets", len(text), "chars", round(time.time()-t, 1), "s")
+    print(text[:900])
+    for code in ("SSS", "RVR", "PASC", "ADO"):
+        m = re.search(r'<station[^>]*name="%s"[^>]*network="CI".*?(</station>|/>)' % code, text, re.S)
+        print(code, m.group(0)[:700] if m else None)
+    print("stations", text.count("<station "), "CI", len(re.findall(r'network="CI"', text)))
+info("STATIONS")
+info("STREAMS")
+for url in ("http://rtserve.earthscope.org:18000/streamids?match=CI_PASC", "http://rtserve.earthscope.org:18000/streams?match=CI_PASC",
+            "http://rtserve.earthscope.org/streamids?match=CI_PASC"):
+    try:
+        r = urllib.request.urlopen(url, timeout=20); body = r.read(); print(url, r.status, len(body)); print(body[:600])
+    except Exception as e:
+        print(url, e)
