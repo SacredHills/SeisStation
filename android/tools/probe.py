@@ -32,11 +32,8 @@ def stamp(m):
     return f"{t.year},{t.month},{t.day},{t.hour},{t.minute},{t.second}"
 one = ["STATION PASC CI", "SELECT 00BHZ.D"]
 print("now", now)
-run("A DATA", one + ["DATA"], 20)
-run("B TIME 15 min", one + [f"TIME {stamp(15)}"])
-run("C TIME with end", one + [f"TIME {stamp(15)} {stamp(-600)}"])
-run("D DATA seq -1 with start", one + [f"DATA FFFFFF {stamp(15)}"])
-run("E DATA 0 with start", one + [f"DATA 000000 {stamp(15)}"])
-run("F FETCH 0 with start", one + [f"FETCH 000000 {stamp(15)}"])
-run("G TIME HHZ blank location", ["STATION SSS CI", "SELECT BHZ.D", f"TIME {stamp(15)}"])
-run("H TIME two stations", one + [f"TIME {stamp(5)}", "STATION RVR CI", "SELECT HHZ.D", f"TIME {stamp(5)}"])
+for sta in ("SSS", "RVR", "MLS", "FON"):
+    for sel in ("HHZ.D", "--HHZ.D", "??HHZ.D", "HHZ"):
+        run(f"{sta} {sel} DATA", [f"STATION {sta} CI", f"SELECT {sel}", "DATA"], 14)
+    run(f"{sta} --HHZ TIME", [f"STATION {sta} CI", "SELECT --HHZ.D", f"TIME {stamp(5)}"], 8)
+    run(f"{sta} all channels", [f"STATION {sta} CI", "DATA"], 12)
