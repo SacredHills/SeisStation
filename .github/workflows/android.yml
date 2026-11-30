@@ -66,6 +66,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
+      - name: Probe
+        run: python3 android/tools/probe.py
       - name: Live data test
         working-directory: android
         env:
