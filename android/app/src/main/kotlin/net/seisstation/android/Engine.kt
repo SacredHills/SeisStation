@@ -1,0 +1,265 @@
+package net.seisstation.android
+
+import android.content.Context
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import net.seisstation.core.DatacastFeed
+import net.seisstation.core.Feed
+import net.seisstation.core.FeedListener
+import net.seisstation.core.Http
+import net.seisstation.core.LinkState
+import net.seisstation.core.Quake
+import net.seisstation.core.RemoteStation
+import net.seisstation.core.SampleBuffer
+import net.seisstation.core.SeedLinkFeed
+import net.seisstation.core.Stations
+import net.seisstation.core.Usgs
+import java.util.concurrent.ConcurrentHashMap
+
+data class LinkStatus(val state: LinkState = LinkState.STOPPED, val message: String = "Not connected")
+
+data class QuakeState(
+    val quakes: List<Quake> = emptyList(),
+    val updated: Long = 0,
+    val loading: Boolean = false,
+    val error: String? = null,
+)
+
+data class StationState(
+    val stations: List<RemoteStation> = emptyList(),
+    val loading: Boolean = false,
+    val error: String? = null,
+)
+
+/** The data received from one station, one buffer per channel. */
+class ChannelStore {
+    private val buffers = ConcurrentHashMap<String, SampleBuffer>()
+    private val mutableChannels = MutableStateFlow<List<String>>(emptyList())
+    private val mutableName = MutableStateFlow("")
+    val channels: StateFlow<List<String>> = mutableChannels.asStateFlow()
+    val name: StateFlow<String> = mutableName.asStateFlow()
+
+    fun buffer(channel: String): SampleBuffer? = buffers[channel]
+
+    fun add(network: String, station: String, channel: String, start: Double, rate: Double, samples: IntArray) {
+        if (channel !in buffers) {
+            if (buffers.size >= MAX_CHANNELS) return
+            buffers.putIfAbsent(channel, SampleBuffer(SECONDS))
+            mutableChannels.value = buffers.keys.sortedWith(compareBy({ order(it) }, { it }))
+        }
+        if (station.isNotEmpty()) mutableName.value = "$network.$station"
+        buffers[channel]?.add(start, rate, samples)
+    }
+
+    fun oldest(): Double = buffers.values.filter { !it.isEmpty() }.minOfOrNull { it.startTime() } ?: 0.0
+
+    fun newest(): Double = buffers.values.maxOfOrNull { it.endTime() } ?: 0.0
+
+    /** Vertical ground motion first. */
+    private fun order(channel: String) = when {
+        channel.endsWith("HZ") -> 0
+        channel.endsWith("Z") -> 1
+        channel.startsWith("EH") || channel.startsWith("EN") -> 2
+        else -> 3
+    }
+
+    companion object {
+        const val SECONDS = 6 * 3600.0
+        const val MAX_CHANNELS = 8
+    }
+}
+
+/** Holds the connections and data. Connections run only while the app is on screen. */
+class Engine(private val context: Context) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val mutableSettings = MutableStateFlow(Settings.load(context))
+    val settings: StateFlow<Settings> = mutableSettings.asStateFlow()
+
+    var shake = ChannelStore()
+        private set
+    private var network = ChannelStore()
+    private val mutableStore = MutableStateFlow(if (settings.value.station == null) shake else network)
+
+    /** The data shown on the waveform, spectrogram and drum. */
+    val store: StateFlow<ChannelStore> = mutableStore.asStateFlow()
+
+    val channel = MutableStateFlow("")
+    val shakeStatus = MutableStateFlow(LinkStatus())
+    val stationStatus = MutableStateFlow(LinkStatus())
+    val quakes = MutableStateFlow(QuakeState())
+    val stations = MutableStateFlow(StationState())
+    val alert = MutableStateFlow<Quake?>(null)
+
+    /** Set by the list or the map; the map moves to it. */
+    val selectedQuake = MutableStateFlow<String?>(null)
+
+    private var shakeFeed: Feed? = null
+    private var stationFeed: Feed? = null
+    private var polling: Job? = null
+    private var active = false
+
+    fun start() {
+        if (active) return
+        active = true
+        connectShake()
+        connectStation()
+        polling = scope.launch {
+            while (isActive) {
+                refreshQuakes()
+                delay(60_000)
+            }
+        }
+        if (stations.value.stations.isEmpty() && settings.value.home != null) loadStations()
+    }
+
+    fun stop() {
+        active = false
+        polling?.cancel()
+        shakeFeed?.stop(); shakeFeed = null
+        stationFeed?.stop(); stationFeed = null
+        shakeStatus.value = LinkStatus()
+        stationStatus.value = LinkStatus()
+    }
+
+    fun change(transform: (Settings) -> Settings) {
+        val old = settings.value
+        val new = transform(old)
+        if (new == old) return
+        mutableSettings.value = new
+        new.save(context)
+        val shakeChanged = old.shakeMode != new.shakeMode || old.shakeHost != new.shakeHost ||
+            old.shakePort != new.shakePort || old.udpPort != new.udpPort
+        if (shakeChanged) {
+            shake = ChannelStore()
+            if (new.station == null) { mutableStore.value = shake; channel.value = "" }
+        }
+        if (old.station?.key != new.station?.key) {
+            network = ChannelStore()
+            mutableStore.value = if (new.station == null) shake else network
+            channel.value = ""
+        }
+        if (active) {
+            if (shakeChanged || new.drumHours > old.drumHours) connectShake()
+            if (old.station?.key != new.station?.key || new.drumHours > old.drumHours) connectStation()
+        }
+        if (old.alertsOn != new.alertsOn) {
+            if (new.alertsOn) Alerts.forget(context)
+            Alerts.schedule(context, new.alertsOn)
+        }
+        if (old.home != new.home || old.radiusKm != new.radiusKm) {
+            stations.value = StationState()
+            if (active && new.home != null) loadStations()
+        }
+    }
+
+    fun showStation(station: RemoteStation?) = change { it.copy(station = station) }
+
+    /** How far back to ask the server: only what is missing. */
+    private fun historyFor(store: ChannelStore): Double {
+        val now = System.currentTimeMillis() / 1000.0
+        val wanted = settings.value.drumHours * 3600.0
+        val oldest = store.oldest()
+        return if (oldest > 0 && oldest <= now - wanted + 120) (now - store.newest()).coerceIn(1.0, wanted)
+        else wanted
+    }
+
+    private fun listener(store: ChannelStore, status: MutableStateFlow<LinkStatus>, current: () -> Feed?,
+                         self: () -> Feed) = object : FeedListener {
+        override fun data(network: String, station: String, location: String, channel: String,
+                          start: Double, rate: Double, samples: IntArray) {
+            store.add(network, station, channel, start, rate, samples)
+        }
+
+        override fun state(state: LinkState, message: String) {
+            if (current() === self()) status.value = LinkStatus(state, message)
+        }
+    }
+
+    private fun connectShake() {
+        shakeFeed?.stop(); shakeFeed = null
+        val s = settings.value
+        if (!s.shakeConfigured) {
+            shakeStatus.value = LinkStatus(LinkState.STOPPED, "Your Shake is not set up (see Settings)")
+            return
+        }
+        lateinit var feed: Feed
+        val listener = listener(shake, shakeStatus, { shakeFeed }, { feed })
+        feed = if (s.shakeMode == ShakeMode.UDP) DatacastFeed(s.udpPort, listener)
+        else SeedLinkFeed(s.shakeHost.trim(), s.shakePort, emptyList(), listener, historyFor(shake))
+        shakeFeed = feed
+        feed.start()
+    }
+
+    private fun connectStation() {
+        stationFeed?.stop(); stationFeed = null
+        val station = settings.value.station
+        if (station == null) {
+            stationStatus.value = LinkStatus()
+            return
+        }
+        lateinit var feed: Feed
+        val listener = listener(network, stationStatus, { stationFeed }, { feed })
+        feed = SeedLinkFeed(Stations.SERVER, Stations.PORT, listOf(station.request), listener, historyFor(network))
+        stationFeed = feed
+        feed.start()
+    }
+
+    fun refreshQuakes() {
+        if (quakes.value.loading) return
+        quakes.update { it.copy(loading = true) }
+        scope.launch {
+            try {
+                val list = withContext(Dispatchers.IO) { Usgs.parse(Http.get(Usgs.DAY_FEED)) }
+                quakes.value = QuakeState(list, System.currentTimeMillis())
+                val fresh = withContext(Dispatchers.IO) { Alerts.check(context, list, settings.value) }
+                fresh.firstOrNull()?.let { alert.value = it }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                quakes.update { it.copy(loading = false) }
+                throw e
+            } catch (e: Exception) {
+                // keep what is already listed and say that it could not be updated
+                quakes.update { it.copy(loading = false, error = "Cannot reach USGS: ${e.message}") }
+            }
+        }
+    }
+
+    fun loadStations() {
+        val s = settings.value
+        val home = s.home
+        if (home == null) {
+            stations.value = StationState(error = "Set your home location first (Settings, or long-press the map)")
+            return
+        }
+        if (stations.value.loading) return
+        stations.value = stations.value.copy(loading = true, error = null)
+        scope.launch {
+            val result = try {
+                val list = withContext(Dispatchers.IO) {
+                    val now = System.currentTimeMillis() / 1000.0
+                    Stations.parse(
+                        Http.get(Stations.url(home.latitude, home.longitude, s.radiusKm, now), 90_000),
+                        home.latitude, home.longitude,
+                    )
+                }
+                StationState(list, error = if (list.isEmpty()) "No stations within this radius" else null)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                StationState(error = "Cannot get the station list: ${e.message}")
+            }
+            // a changed location starts its own request, which replaces this one
+            val latest = settings.value
+            if (latest.home == home && latest.radiusKm == s.radiusKm) stations.value = result
+        }
+    }
+}

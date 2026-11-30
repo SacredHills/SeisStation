@@ -1,0 +1,320 @@
+package net.seisstation.android.ui
+
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import net.seisstation.android.Engine
+import net.seisstation.core.Geo
+import net.seisstation.core.Home
+import net.seisstation.core.Quake
+import net.seisstation.core.QuakeFilter
+import kotlin.math.log2
+import kotlin.math.pow
+
+fun depthColor(depth: Double?): Color = when {
+    depth == null -> Color(0xFF9CA3AF)
+    depth < 35 -> Color(0xFFEF4444)
+    depth < 70 -> Color(0xFFF59E0B)
+    depth < 150 -> Color(0xFFEAB308)
+    depth < 300 -> Color(0xFF22C55E)
+    else -> Color(0xFF3B82F6)
+}
+
+/** The earthquakes that pass the list filter; the same ones appear on the map. */
+@Composable
+fun shownQuakes(engine: Engine): List<Quake> {
+    val settings by engine.settings.collectAsState()
+    val state by engine.quakes.collectAsState()
+    return remember(state.quakes, settings.minMagnitude, settings.localOnly, settings.radiusKm, settings.home) {
+        val filter = QuakeFilter(settings.minMagnitude, if (settings.localOnly) settings.radiusKm else null)
+        state.quakes.filter { filter.accepts(it, settings.home) }
+    }
+}
+
+private const val MIN_ZOOM = 0f
+private const val MAX_ZOOM = 10f
+
+@Composable
+fun MapPanel(engine: Engine, onStation: () -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val density = LocalDensity.current.density
+    val settings by engine.settings.collectAsState()
+    val stations by engine.stations.collectAsState()
+    val selected by engine.selectedQuake.collectAsState()
+    val quakes = shownQuakes(engine)
+    val data by produceState<MapData?>(null) {
+        value = withContext(Dispatchers.Default) { MapData.load(context.applicationContext) }
+    }
+
+    // the view: centre in world units and zoom level (the world is 512·2^zoom dp wide)
+    var centerX by rememberSaveable { mutableStateOf(settings.home?.let { worldX(it.longitude) } ?: WORLD / 2) }
+    var centerY by rememberSaveable { mutableStateOf(settings.home?.let { worldY(it.latitude) } ?: WORLD * 0.42f) }
+    var zoom by rememberSaveable { mutableStateOf(if (settings.home == null) 0.3f else 4.5f) }
+    var followed by rememberSaveable { mutableStateOf("") }
+    var mapSize by remember { mutableStateOf(IntSize.Zero) }
+    var newHome by remember { mutableStateOf<Home?>(null) }
+
+    fun pxPerUnit(z: Float) = 512f * 2f.pow(z) * density / WORLD
+
+    fun show(latitude: Double, longitude: Double, minimum: Float) {
+        centerX = worldX(longitude); centerY = worldY(latitude)
+        zoom = maxOf(zoom, minimum)
+    }
+
+    // go to a newly arrived quake, or to the one picked in the list
+    val newest = quakes.firstOrNull()
+    LaunchedEffect(newest?.id) {
+        if (newest != null && newest.id != followed) {
+            followed = newest.id
+            if (selected == null) show(newest.latitude, newest.longitude, 4f)
+        }
+    }
+    var lastSelected by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(selected) {
+        val quake = quakes.firstOrNull { it.id == selected }
+        if (quake != null && quake.id != lastSelected) show(quake.latitude, quake.longitude, 5f)
+        lastSelected = selected.orEmpty()
+    }
+
+    val blink by rememberInfiniteTransition(label = "newest").animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Restart), label = "ring",
+    )
+    val measurer = rememberTextMeasurer(cacheSize = 256)
+    val currentQuakes by rememberUpdatedState(quakes)
+    val currentStations by rememberUpdatedState(if (settings.showStations) stations.stations else emptyList())
+
+    fun screen(x: Float, y: Float): Offset {
+        val s = pxPerUnit(zoom)
+        return Offset((x - centerX) * s + mapSize.width / 2f, (y - centerY) * s + mapSize.height / 2f)
+    }
+
+    Column(modifier) {
+        ChipRow {
+            AssistChip(onClick = { centerX = WORLD / 2; centerY = WORLD * 0.42f; zoom = 0.3f },
+                label = { Text("World") })
+            settings.home?.let { home ->
+                AssistChip(onClick = { show(home.latitude, home.longitude, 6f) }, label = { Text("Home") })
+            }
+            newest?.let { q ->
+                AssistChip(onClick = { engine.selectedQuake.value = null; show(q.latitude, q.longitude, 5f) },
+                    label = { Text("Latest") })
+            }
+            Chip("Faults", settings.showFaults) { engine.change { it.copy(showFaults = !it.showFaults) } }
+            Chip("Stations", settings.showStations) { engine.change { it.copy(showStations = !it.showStations) } }
+            Chip("Radius", settings.showRadius) { engine.change { it.copy(showRadius = !it.showRadius) } }
+        }
+        Box(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF0E1B2C))) {
+            Canvas(
+                Modifier.fillMaxSize().clipToBounds().onSizeChanged { mapSize = it }
+                    .pointerInput(density) {
+                        detectTransformGestures { centroid, pan, gestureZoom, _ ->
+                            val old = pxPerUnit(zoom)
+                            val next = (zoom + log2(gestureZoom)).coerceIn(MIN_ZOOM, MAX_ZOOM)
+                            val s = pxPerUnit(next)
+                            // keep the point under the fingers where it is
+                            val dx = centroid.x - mapSize.width / 2f
+                            val dy = centroid.y - mapSize.height / 2f
+                            centerX = (centerX + dx / old - dx / s - pan.x / s).coerceIn(0f, WORLD)
+                            centerY = (centerY + dy / old - dy / s - pan.y / s).coerceIn(0f, WORLD)
+                            zoom = next
+                        }
+                    }
+                    .pointerInput(density) {
+                        detectTapGestures(
+                            onLongPress = { at ->
+                                val s = pxPerUnit(zoom)
+                                val x = centerX + (at.x - mapSize.width / 2f) / s
+                                val y = centerY + (at.y - mapSize.height / 2f) / s
+                                if (x in 0f..WORLD && y in 0f..WORLD) {
+                                    newHome = Home(Geo.latitude((y / WORLD).toDouble()),
+                                        Geo.longitude((x / WORLD).toDouble()))
+                                }
+                            },
+                            onTap = { at ->
+                                val reach = 24.dp.toPx()
+                                val quake = currentQuakes
+                                    .map { it to (screen(worldX(it.longitude), worldY(it.latitude)) - at).getDistance() }
+                                    .filter { it.second < reach }.minByOrNull { it.second }
+                                val station = currentStations
+                                    .map { it to (screen(worldX(it.longitude), worldY(it.latitude)) - at).getDistance() }
+                                    .filter { it.second < reach }.minByOrNull { it.second }
+                                if (quake != null && (station == null || quake.second <= station.second)) {
+                                    val id = quake.first.id
+                                    lastSelected = id          // already in view: do not jump
+                                    engine.selectedQuake.value = if (engine.selectedQuake.value == id) null else id
+                                } else if (station != null) {
+                                    engine.showStation(station.first)
+                                    onStation()
+                                } else {
+                                    engine.selectedQuake.value = null
+                                }
+                            },
+                        )
+                    },
+            ) {
+                if (this.size.width < 60 || this.size.height < 40) return@Canvas
+                val map = data
+                if (map == null) {
+                    drawText(measurer, "Loading map…", Offset(16f, 16f), TextStyle(color = Muted, fontSize = 13.sp))
+                    return@Canvas
+                }
+                val s = pxPerUnit(zoom)
+                val view = Rect(
+                    centerX - this.size.width / 2 / s, centerY - this.size.height / 2 / s,
+                    centerX + this.size.width / 2 / s, centerY + this.size.height / 2 / s,
+                )
+                withTransform({
+                    translate(this@Canvas.size.width / 2 - centerX * s, this@Canvas.size.height / 2 - centerY * s)
+                    scale(s, s, Offset.Zero)
+                }) {
+                    fun layer(shapes: List<net.seisstation.android.ui.Shape>, color: Color, width: Float, fill: Boolean) {
+                        val style = Stroke(width = width.dp.toPx() / s)
+                        for (shape in shapes) {
+                            if (zoom < shape.minZoom - 1.5f || !shape.bounds.overlaps(view)) continue
+                            if (fill) drawPath(shape.path, color) else drawPath(shape.path, color, style = style)
+                        }
+                    }
+                    layer(map.land, Color(0xFF1D2430), 0f, true)
+                    layer(map.lakes, Color(0xFF0E1B2C), 0f, true)
+                    layer(map.rivers, Color(0xFF24405F), 0.8f, false)
+                    layer(map.counties, Color(0xFF303949), 0.6f, false)
+                    layer(map.states, Color(0xFF48546B), 0.8f, false)
+                    layer(map.land, Color(0xFF6B7A94), 0.9f, false)
+                    if (settings.showFaults) layer(map.faults, Color(0xFFE0703A), 1f, false)
+                }
+                drawPlaces(map, view, zoom, measurer, ::screen)
+
+                val home = settings.home
+                if (home != null) {
+                    if (settings.showRadius) {
+                        val ring = Path()
+                        Geo.circle(home.latitude, home.longitude, settings.radiusKm).forEachIndexed { i, (lat, lon) ->
+                            val p = screen(worldX(lon), worldY(lat))
+                            if (i == 0) ring.moveTo(p.x, p.y) else ring.lineTo(p.x, p.y)
+                        }
+                        drawPath(ring, Accent.copy(alpha = 0.7f), style = Stroke(1.2.dp.toPx()))
+                    }
+                    val p = screen(worldX(home.longitude), worldY(home.latitude))
+                    drawCircle(Color.White, 6.dp.toPx(), p)
+                    drawCircle(Accent, 4.dp.toPx(), p)
+                }
+                for (station in currentStations) {
+                    val p = screen(worldX(station.longitude), worldY(station.latitude))
+                    val r = 6.dp.toPx()
+                    val triangle = Path().apply {
+                        moveTo(p.x, p.y - r); lineTo(p.x + r, p.y + r * 0.8f); lineTo(p.x - r, p.y + r * 0.8f); close()
+                    }
+                    drawPath(triangle, if (station.key == settings.station?.key) Color(0xFF4ADE80) else Color(0xFF5BC0BE))
+                    drawPath(triangle, Color.Black, style = Stroke(1.dp.toPx()))
+                }
+                // oldest first, so the newest quakes lie on top
+                for (quake in quakes.asReversed()) {
+                    val p = screen(worldX(quake.longitude), worldY(quake.latitude))
+                    if (p.x < -50 || p.y < -50 || p.x > this.size.width + 50 || p.y > this.size.height + 50) continue
+                    val r = (3f + 2f * maxOf(0.0, quake.magnitude ?: 0.0).toFloat()).dp.toPx() * 0.8f
+                    drawCircle(depthColor(quake.depthKm).copy(alpha = 0.75f), r, p)
+                    drawCircle(Color.Black, r, p, style = Stroke(1.dp.toPx()))
+                    if (quake.id == selected) drawCircle(Color.White, r + 4.dp.toPx(), p, style = Stroke(2.5.dp.toPx()))
+                    if (quake.id == newest?.id) {
+                        // a steady ring as well, for phones with animations turned off
+                        drawCircle(Color.White, r + 2.dp.toPx(), p, style = Stroke(1.dp.toPx()))
+                        drawCircle(Color.White.copy(alpha = 1f - blink), r + blink * 18.dp.toPx(), p,
+                            style = Stroke(2.5.dp.toPx()))
+                    }
+                }
+                val credit = measurer.measure("USGS · Natural Earth · GEM faults",
+                    TextStyle(color = Muted, fontSize = 9.sp))
+                drawText(credit, topLeft = Offset(this.size.width - credit.size.width - 6f,
+                    this.size.height - credit.size.height - 2f))
+            }
+        }
+    }
+
+    newHome?.let { home ->
+        AlertDialog(
+            onDismissRequest = { newHome = null },
+            title = { Text("Set home here?") },
+            text = { Text("%.3f°, %.3f°\nUsed for distances, nearby stations and alerts."
+                .format(home.latitude, home.longitude)) },
+            confirmButton = {
+                TextButton(onClick = { engine.change { it.copy(home = home) }; newHome = null }) { Text("Set home") }
+            },
+            dismissButton = { TextButton(onClick = { newHome = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+private fun DrawScope.drawPlaces(
+    map: MapData, view: Rect, zoom: Float, measurer: TextMeasurer, screen: (Float, Float) -> Offset,
+) {
+    val taken = ArrayList<Rect>()
+    for (place in map.places) {                       // sorted: the most important first
+        if (place.minZoom > zoom + 0.5f) break
+        if (taken.size >= 60) break
+        if (!view.contains(Offset(place.x, place.y))) continue
+        if (place.kind == "country" && zoom > 5.5f) continue
+        val style = when (place.kind) {
+            "country" -> TextStyle(color = Color(0xFFB6C2D9), fontSize = 12.sp)
+            "city" -> TextStyle(color = Color(0xFFD5DCEA), fontSize = 11.sp)
+            else -> TextStyle(color = Muted, fontSize = 10.sp)
+        }
+        val layout = measurer.measure(place.name, style)
+        val p = screen(place.x, place.y)
+        val topLeft = Offset(p.x - layout.size.width / 2f, p.y - layout.size.height / 2f)
+        val box = Rect(topLeft, Size(layout.size.width.toFloat(), layout.size.height.toFloat()))
+        if (taken.any { it.overlaps(box) }) continue
+        // a label that starts outside the canvas cannot be drawn safely
+        if (topLeft.x < 0 || topLeft.y < 0 || box.right > size.width || box.bottom > size.height) continue
+        taken.add(box)
+        drawText(layout, topLeft = topLeft)
+    }
+}

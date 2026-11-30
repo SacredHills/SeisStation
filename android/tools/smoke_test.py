@@ -1,0 +1,217 @@
+"""Drive the installed app on an emulator (rootable image) and check what is on screen.
+
+Usage: python smoke_test.py SeisStation.apk
+"""
+import io
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+from PIL import Image
+
+PACKAGE = "net.seisstation.android"
+STATION = re.compile(r"^[A-Z0-9]{1,2}\.[A-Z0-9]{3,5}$")
+
+
+def adb(*args, check=True, binary=False):
+    result = subprocess.run(["adb", *args], capture_output=True, timeout=180)
+    if check and result.returncode:
+        raise SystemExit(f"adb {' '.join(args)} failed: {result.stderr.decode(errors='replace')}")
+    return result.stdout if binary else result.stdout.decode(errors="replace")
+
+
+def nodes():
+    """(text, centre) of everything on screen that has text."""
+    for _ in range(5):
+        adb("shell", "rm", "-f", "/sdcard/ui.xml")
+        adb("shell", "uiautomator", "dump", "/sdcard/ui.xml", check=False)
+        xml = adb("shell", "cat", "/sdcard/ui.xml", check=False)
+        if xml.startswith("<?xml"):
+            found = []
+            for node in ET.fromstring(xml).iter("node"):
+                text = node.get("text") or ""
+                if text:
+                    x0, y0, x1, y1 = map(int, re.findall(r"-?\d+", node.get("bounds")))
+                    found.append((text, ((x0 + x1) // 2, (y0 + y1) // 2)))
+            return found
+        time.sleep(2)
+    raise SystemExit("cannot read the screen")
+
+
+def wait_for(pattern, seconds=60):
+    deadline = time.time() + seconds
+    seen = []
+    while time.time() < deadline:
+        alive()
+        seen = nodes()
+        for text, centre in seen:
+            if re.search(pattern, text):
+                # a system dialog from the slow emulator itself must not count as the app
+                print(f"  found {text!r}")
+                return centre
+        for text, centre in seen:
+            if text == "Wait":
+                tap(centre)
+        time.sleep(3)
+    raise SystemExit(f"never saw {pattern!r}; on screen: {[t for t, _ in seen]}")
+
+
+def tap(centre):
+    adb("shell", "input", "tap", str(centre[0]), str(centre[1]))
+    time.sleep(2)
+
+
+def open_tab(name):
+    print(f"tab {name}")
+    matches = [c for t, c in nodes() if t == name]
+    if not matches:
+        wait_for(f"^{name}$", 20)
+        matches = [c for t, c in nodes() if t == name]
+    # the navigation bar is lowest on a phone, the rail leftmost on a tablet
+    tap(max(matches, key=lambda c: c[1] - c[0]))
+
+
+def alive():
+    crashes = adb("logcat", "-d", "-b", "crash")
+    if PACKAGE in crashes:
+        print(crashes[-8000:])
+        raise SystemExit("the app crashed")
+
+
+def count(colour, tolerance=45):
+    """Share of screen pixels close to a colour."""
+    image = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p", binary=True))).convert("RGB")
+    image = image.resize((image.width // 2, image.height // 2), Image.NEAREST)
+    r, g, b = colour
+    hits = sum(1 for p in image.getdata()
+               if abs(p[0] - r) + abs(p[1] - g) + abs(p[2] - b) <= tolerance)
+    return hits / (image.width * image.height)
+
+
+def need(what, colour, share, seconds=60, tolerance=45):
+    deadline = time.time() + seconds
+    while True:
+        got = count(colour, tolerance)
+        if got >= share:
+            print(f"  {what}: {got:.4%} of the screen")
+            return
+        if time.time() > deadline:
+            raise SystemExit(f"{what} is missing: {got:.4%} of the screen, expected {share:.4%}")
+        time.sleep(5)
+
+
+WAVE, PAPER, INK, LAND, SPECTRUM = (90, 169, 255), (242, 236, 221), (20, 36, 92), (29, 36, 48), (74, 12, 107)
+
+
+def start():
+    adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
+
+
+def main(apk):
+    adb("root")
+    adb("wait-for-device")
+    time.sleep(5)
+    for scale in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+        adb("shell", "settings", "put", "global", scale, "0")
+    adb("install", "-r", apk)
+    adb("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
+    adb("logcat", "-c")
+
+    print("first start, nothing set up")
+    start()
+    wait_for("Your Shake is not set up", 90)
+    open_tab("Stations")
+    wait_for("Set your home location first")
+    open_tab("Settings")
+    wait_for("My Raspberry Shake")
+    adb("shell", "am", "force-stop", PACKAGE)
+
+    print("with a home location")
+    prefs = ('<?xml version="1.0" encoding="utf-8"?><map><string name="homeLat">34.0</string>'
+             '<string name="homeLon">-117.5</string><string name="radiusKm">200.0</string>'
+             '<boolean name="showFaults" value="true" /><boolean name="alertsOn" value="true" /></map>')
+    with open("settings.xml", "w") as handle:
+        handle.write(prefs)
+    folder = f"/data/data/{PACKAGE}/shared_prefs"
+    adb("shell", "mkdir", "-p", folder)
+    adb("push", "settings.xml", f"{folder}/settings.xml")
+    owner = adb("shell", "stat", "-c", "%u", f"/data/data/{PACKAGE}").strip()
+    adb("shell", "chown", "-R", f"{owner}:{owner}", folder)
+    adb("shell", "restorecon", "-R", folder)
+    start()
+    open_tab("Quakes")
+    wait_for(r"in the last 24 h", 90)
+    tap(wait_for("^Home$"))
+    need("map land", LAND, 0.03, 120, 12)
+
+    open_tab("Stations")
+    wait_for(r"\d+ stations within", 180)
+    candidates = [(t, c) for t, c in nodes() if STATION.match(t)]
+    if not candidates:
+        raise SystemExit("no station rows")
+    # some listed stations are not streaming at the moment: try a few
+    for attempt in range(4):
+        name, centre = [(t, c) for t, c in nodes() if STATION.match(t)][attempt]
+        print(f"station {name}")
+        tap(centre)
+        try:
+            wait_for(f"^Receiving {re.escape(name)}", 90)
+            break
+        except SystemExit as problem:
+            if attempt == 3:
+                raise
+            print(problem)
+            open_tab("Stations")
+    need("waveform", WAVE, 0.002)
+    need("spectrogram", SPECTRUM, 0.002, 90, 60)
+    open_tab("Drum")
+    need("drum paper", PAPER, 0.15, 60, 12)
+    need("drum trace", INK, 0.002, 60, 60)
+
+    print("away and back")
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")
+    time.sleep(8)
+    start()
+    need("drum trace", INK, 0.002, 90, 60)
+
+    print("phone on its side")
+    adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
+    adb("shell", "settings", "put", "system", "user_rotation", "1")
+    time.sleep(5)
+    for tab in ("Live", "Drum", "Quakes", "Stations", "Settings", "Live"):
+        open_tab(tab)
+        time.sleep(3)
+        alive()
+    adb("shell", "settings", "put", "system", "user_rotation", "0")
+
+    print("tablet")
+    adb("shell", "wm", "size", "2560x1600")
+    adb("shell", "wm", "density", "320")
+    time.sleep(8)
+    open_tab("Dashboard")
+    wait_for(r"in the last 24 h", 90)
+    wait_for("^Receiving ", 120)
+    tap(wait_for("^Home$"))
+    need("dashboard drum", PAPER, 0.05, 90, 12)
+    need("dashboard trace", INK, 0.0005, 90, 60)
+    need("dashboard map", LAND, 0.02, 90, 12)
+    need("dashboard waveform", WAVE, 0.0005, 90)
+    print("tablet upright")
+    adb("shell", "wm", "size", "1600x2560")
+    time.sleep(8)
+    wait_for(r"in the last 24 h", 90)
+    for tab in ("Stations", "Settings", "Dashboard"):
+        open_tab(tab)
+    time.sleep(10)
+    alive()
+    print("all checks passed")
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1])
+    except SystemExit:
+        print(adb("logcat", "-d", "-t", "200", "*:W", check=False)[-12000:])
+        raise

@@ -1,0 +1,230 @@
+package net.seisstation.android.ui
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import net.seisstation.android.Engine
+import net.seisstation.android.Settings
+import net.seisstation.core.Bandpass
+import net.seisstation.core.Envelope
+import net.seisstation.core.SampleBuffer
+import net.seisstation.core.Spectrogram
+import net.seisstation.core.Window
+import net.seisstation.core.amplitude
+import net.seisstation.core.mean
+
+/** The newest [seconds] of a buffer, optionally band-pass filtered. */
+private fun latest(buffer: SampleBuffer, settings: Settings): Window? {
+    val end = buffer.endTime()
+    if (end <= 0) return null
+    val start = end - settings.waveSeconds
+    val filtering = settings.filterOn
+    val warm = if (filtering) Bandpass.warmupSeconds(settings.filterLow) else 0.0
+    val window = buffer.read(start - warm, end)
+    val filter = if (filtering) Bandpass.design(settings.filterLow, settings.filterHigh, window.rate) else null
+    val data = filter?.apply(window.data) ?: window.data
+    val skip = ((start - window.start) * window.rate + 0.5).toInt().coerceIn(0, data.size)
+    return Window(window.start + skip / window.rate, window.rate, data.copyOfRange(skip, data.size))
+}
+
+private class Wave(val envelope: Envelope, val offset: Float, val scale: Float, val end: Double)
+
+@Composable
+fun WaveformPanel(engine: Engine, modifier: Modifier = Modifier) {
+    val settings by engine.settings.collectAsState()
+    val store by engine.store.collectAsState()
+    val channel = activeChannel(engine)
+    var width by remember { mutableIntStateOf(0) }
+    val wave by produceState<Wave?>(null, store, channel, width, settings.waveSeconds, settings.filterOn,
+        settings.filterLow, settings.filterHigh) {
+        var seen = -1L
+        if (store.buffer(channel) == null) value = null
+        while (width > 0) {
+            val buffer = store.buffer(channel)
+            if (buffer != null && buffer.version != seen) {
+                seen = buffer.version
+                value = withContext(Dispatchers.Default) {
+                    latest(buffer, settings)?.let { w ->
+                        val offset = mean(w.data)
+                        val total = (settings.waveSeconds * w.rate + 0.5).toInt()
+                        val columns = minOf(width, total)
+                        Wave(Envelope.of(w.data, 0, total, columns, offset), offset,
+                            maxOf(amplitude(w.data, offset, 0.999) * 1.2f, 1f), w.end)
+                    }
+                }
+            }
+            delay(200)
+        }
+    }
+
+    Column(modifier) {
+        ChipRow {
+            listOf(30, 60, 120, 300, 600).forEach { s ->
+                Chip(if (s < 60) "$s s" else "${s / 60} min", settings.waveSeconds == s) {
+                    engine.change { it.copy(waveSeconds = s) }
+                }
+            }
+            Chip("Filter %s–%s Hz".format(trim(settings.filterLow), trim(settings.filterHigh)), settings.filterOn) {
+                engine.change { it.copy(filterOn = !it.filterOn) }
+            }
+        }
+        val measurer = rememberTextMeasurer()
+        val label = TextStyle(color = Muted, fontSize = 11.sp)
+        Canvas(
+            Modifier.fillMaxWidth().weight(1f).padding(horizontal = 4.dp).clipToBounds()
+                .onSizeChanged { width = it.width },
+        ) {
+            if (size.width < 60 || size.height < 40) return@Canvas
+            for (i in 1..3) drawLine(Grid, Offset(0f, size.height * i / 4), Offset(size.width, size.height * i / 4))
+            for (i in 1..5) drawLine(Grid, Offset(size.width * i / 6, 0f), Offset(size.width * i / 6, size.height))
+            val w = wave
+            if (w == null) {
+                drawText(measurer, "Waiting for data", Offset(12f, size.height / 2 - 20f), label)
+                return@Canvas
+            }
+            val columns = w.envelope.low.size
+            val path = Path()
+            var pen = false
+            val middle = size.height / 2
+            for (c in 0 until columns) {
+                val low = w.envelope.low[c]
+                if (low.isNaN()) { pen = false; continue }
+                val high = w.envelope.high[c]
+                val x = (c + 0.5f) * size.width / columns
+                val a = middle - low / w.scale * middle
+                val b = middle - high / w.scale * middle
+                if (pen) path.lineTo(x, a) else path.moveTo(x, a)
+                if (b != a) path.lineTo(x, b)
+                pen = true
+            }
+            drawPath(path, Accent, style = Stroke(width = 1.dp.toPx(), join = StrokeJoin.Round))
+            drawText(measurer, "±%,.0f counts".format(w.scale), Offset(6f, 4f), label)
+            val end = measurer.measure(timeOfDay(w.end), label)
+            drawText(end, topLeft = Offset(size.width - end.size.width - 6f, size.height - end.size.height - 2f))
+        }
+    }
+}
+
+private fun trim(value: Double) = if (value == value.toLong().toDouble()) value.toLong().toString() else "$value"
+
+/** Inferno-like palette from weak (dark) to strong (light). */
+private val palette: IntArray = run {
+    val stops = intArrayOf(0x000004, 0x1B0C41, 0x4A0C6B, 0x781C6D, 0xA52C60, 0xCF4446, 0xED6925, 0xFB9B06,
+        0xF7D13D, 0xFCFFA4)
+    IntArray(256) { i ->
+        val position = i / 255f * (stops.size - 1)
+        val n = minOf(position.toInt(), stops.size - 2)
+        val f = position - n
+        fun mix(shift: Int): Int {
+            val a = (stops[n] shr shift) and 255
+            val b = (stops[n + 1] shr shift) and 255
+            return (a + (b - a) * f).toInt()
+        }
+        (0xFF shl 24) or (mix(16) shl 16) or (mix(8) shl 8) or mix(0)
+    }
+}
+
+private class Picture(val image: ImageBitmap, val maxFrequency: Double)
+
+private fun picture(s: Spectrogram, sensitivity: Float): Picture {
+    val low = -20f - sensitivity
+    val high = 60f - sensitivity
+    val pixels = IntArray(s.columns * s.bins)
+    for (c in 0 until s.columns) for (b in 0 until s.bins) {
+        val v = s.at(c, b)
+        pixels[(s.bins - 1 - b) * s.columns + c] = if (v.isNaN()) 0
+        else palette[(((v - low) / (high - low)) * 255).toInt().coerceIn(0, 255)]
+    }
+    val bitmap = Bitmap.createBitmap(pixels, s.columns, s.bins, Bitmap.Config.ARGB_8888)
+    return Picture(bitmap.asImageBitmap(), s.maxFrequency)
+}
+
+@Composable
+fun SpectrogramPanel(engine: Engine, modifier: Modifier = Modifier) {
+    val settings by engine.settings.collectAsState()
+    val store by engine.store.collectAsState()
+    val channel = activeChannel(engine)
+    var width by remember { mutableIntStateOf(0) }
+    val image by produceState<Picture?>(null, store, channel, width, settings.waveSeconds, settings.filterOn,
+        settings.filterLow, settings.filterHigh, settings.sensitivityDb) {
+        var seen = -1L
+        if (store.buffer(channel) == null) value = null
+        while (width > 0) {
+            val buffer = store.buffer(channel)
+            if (buffer != null && buffer.version != seen) {
+                seen = buffer.version
+                value = withContext(Dispatchers.Default) {
+                    latest(buffer, settings)?.let { w ->
+                        val columns = (width / 3).coerceIn(1, 400)
+                        Spectrogram.compute(w, columns, 256)?.let { picture(it, settings.sensitivityDb) }
+                    }
+                }
+            }
+            delay(1000)
+        }
+    }
+
+    Column(modifier) {
+        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Spectrogram sensitivity", color = Muted, fontSize = 12.sp)
+            Slider(
+                value = settings.sensitivityDb,
+                onValueChange = { v -> engine.change { it.copy(sensitivityDb = v) } },
+                valueRange = -40f..40f,
+                modifier = Modifier.weight(1f).padding(start = 12.dp),
+            )
+        }
+        val measurer = rememberTextMeasurer()
+        val label = TextStyle(color = Color.White, fontSize = 11.sp, background = Color(0x99000000))
+        Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 4.dp)) {
+            Canvas(Modifier.fillMaxSize().clipToBounds().onSizeChanged { width = it.width }) {
+                if (size.width < 60 || size.height < 40) return@Canvas
+                val p = image
+                if (p == null) {
+                    drawText(measurer, "Waiting for data", Offset(12f, size.height / 2 - 20f), label)
+                    return@Canvas
+                }
+                drawImage(p.image, dstSize = IntSize(size.width.toInt(), size.height.toInt()),
+                    filterQuality = FilterQuality.Low)
+                drawText(measurer, "%.0f Hz".format(p.maxFrequency), Offset(6f, 4f), label)
+                val zero = measurer.measure("0 Hz", label)
+                drawText(zero, topLeft = Offset(6f, size.height - zero.size.height - 2f))
+            }
+        }
+    }
+}

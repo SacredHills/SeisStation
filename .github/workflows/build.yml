@@ -2,9 +2,9 @@ name: Test and build
 
 on:
   push:
-    paths-ignore: ["**.md", "docs/**"]     # documentation changes do not need new installers
+    paths-ignore: ["**.md", "docs/**", "android/**", ".github/workflows/android.yml"]     # no new desktop installers for these
   pull_request:
-    paths-ignore: ["**.md", "docs/**"]
+    paths-ignore: ["**.md", "docs/**", "android/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 
 # a newer push replaces a run that is still going

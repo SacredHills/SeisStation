@@ -1,0 +1,101 @@
+name: Android app
+
+on:
+  push:
+    paths: ["android/**", "assets/maps/**", ".github/workflows/android.yml"]
+  pull_request:
+    paths: ["android/**", "assets/maps/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  GRADLE_VERSION: "9.7.1"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+      # the same signing key from build to build lets a new APK install over the old one
+      - name: Keep the signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore-v1
+      - name: Make a signing key if there is none
+        run: |
+          mkdir -p ~/.android
+          test -f ~/.android/debug.keystore || keytool -genkeypair -keystore ~/.android/debug.keystore \
+            -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 \
+            -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+      - name: Test, check and build
+        working-directory: android
+        run: |
+          export ANDROID_USER_HOME="$HOME/.android"
+          gradle --no-daemon :core:test :app:lintRelease :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk SeisStation.apk
+          ls -l SeisStation.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SeisStation-android
+          path: android/SeisStation.apk
+          if-no-files-found: error
+
+  live:
+    # the same code against the real USGS and EarthScope services
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+      - name: Live data test
+        working-directory: android
+        env:
+          SEIS_LIVE: "1"
+        run: gradle --no-daemon :core:test --tests net.seisstation.core.LiveTest --rerun
+
+  emulator:
+    # installs the APK on an emulated phone and tablet and checks the screens with real data
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: SeisStation-android
+          path: apk
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pillow
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: default
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: python android/tools/smoke_test.py apk/SeisStation.apk
