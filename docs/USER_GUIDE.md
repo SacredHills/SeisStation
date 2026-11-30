@@ -50,6 +50,10 @@ happens, so your trace shows it first. The **Local** tab only lists events withi
 Faults Database (offline, simplified to about 1 km). Coverage is incomplete, including gaps such as Canada
 and Madagascar, so an area without lines is not necessarily free of faults.
 
+Untick **Station markers** to hide the other stations' triangles (streaming carries on and your own station
+stays), or **Radius circle** to hide the dashed circle on the Local map. The radius still decides which
+earthquakes the Local tab lists.
+
 **Map settings** above the map shows or hides the filter, zoom and station controls.
 
 ## Live stations and wave circles

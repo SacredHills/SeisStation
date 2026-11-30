@@ -12,6 +12,7 @@ from PySide6.QtCore import Qt
 from app.app_config import SCHEMA
 from app.app_controller import AppController
 from app.integrations.usgs_client import UsgsClient
+from app.network.stations import RemoteStation
 
 
 @pytest.fixture
@@ -420,6 +421,29 @@ def test_fault_lines_checkbox(qapp, window):
     panel.faults.setChecked(False)
     assert pump(qapp, 5, lambda: not panel.map.show_faults)
     assert panel.map.grab().toImage() == plain
+
+
+def test_station_marker_and_radius_checkboxes(qapp, window):
+    window.sidebar.setCurrentRow(0)
+    controller, panel = window.controller, window.digital.map
+    assert pump(qapp, 5, lambda: panel.map is not None)
+    controller.settings.set("station", latitude=36.0, longitude=-119.0)
+    station = RemoteStation("CI", "ABC", "", "HHZ", 36.4, -119.2, 100.0, 48.0)
+    controller.network.station_states = lambda: [(station, "live", 4.0)]
+    panel.refresh(True)
+    panel.refresh_network()
+    assert panel.station_markers.isChecked() and panel.radius_toggle.isChecked()
+    assert panel.map.stations and panel.map.circle
+    panel.station_markers.setChecked(False)
+    assert not panel.map.stations and panel.map.station          # your own station stays
+    panel.refresh_network()
+    assert not panel.map.stations
+    panel.radius_toggle.setChecked(False)
+    assert not panel.map.circle
+    assert not controller.settings.get("map", "show_radius")
+    controller.settings.set("map", show_stations=True, show_radius=True)       # from the Settings page
+    assert pump(qapp, 3, lambda: bool(panel.map.stations) and bool(panel.map.circle))
+    assert panel.station_markers.isChecked() and panel.radius_toggle.isChecked()
 
 
 def test_live_stations_on_map_and_waveform_window(qapp, window):

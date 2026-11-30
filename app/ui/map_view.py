@@ -553,7 +553,14 @@ class MapView(QWidget):
         self.faults.setToolTip("Mapped active faults and plate boundaries (GEM). Not every fault is included.")
         self.faults.setChecked(self.settings.get("map", "show_faults"))
         self.faults.toggled.connect(lambda on: self.settings.set("map", show_faults=on))
-        layout.addLayout(FlowLayout(self.filters_toggle, self.live, self.waves, self.faults))
+        self.station_markers = self._map_toggle(
+            "Station markers", "show_stations",
+            "Show other stations as triangles. Hiding them does not stop live streaming; yours stays visible.")
+        self.radius_toggle = self._map_toggle("Radius circle", "show_radius",
+                                              "The dashed circle around your station on the Local map.")
+        self._stations_shown = None
+        layout.addLayout(FlowLayout(self.filters_toggle, self.live, self.waves, self.faults,
+                                    self.station_markers, self.radius_toggle))
         self.filters = QWidget()                     # hidden by default to leave room for the map
         controls = QVBoxLayout(self.filters)
         controls.setContentsMargins(0, 0, 0, 0)
@@ -619,6 +626,18 @@ class MapView(QWidget):
         self.notice = ""
         QTimer.singleShot(0, self._create_map)
 
+    def _map_toggle(self, text: str, key: str, tip: str) -> QCheckBox:
+        box = QCheckBox(text)
+        box.setToolTip(tip)
+        box.setChecked(self.settings.get("map", key))
+
+        def changed(on):
+            self.settings.set("map", **{key: on})
+            self.refresh(True)
+
+        box.toggled.connect(changed)
+        return box
+
     def _network_toggle(self, text: str, key: str) -> QCheckBox:
         box = QCheckBox(text)
         box.setChecked(self.settings.get("network", key))
@@ -676,7 +695,8 @@ class MapView(QWidget):
         now = time.time()
         self._sources = self.wave_sources(now) if self.settings.get("network", "show_waves") else []
         if self.map is not None:
-            states = monitor.station_states()
+            self._stations_shown = self.settings.get("map", "show_stations")
+            states = monitor.station_states() if self._stations_shown else []
             self._station_tick += 1
             if len(states) <= MANY_STATIONS or len(states) != self._station_count or self._station_tick >= 6:
                 self._station_tick, self._station_count = 0, len(states)
@@ -880,6 +900,12 @@ class MapView(QWidget):
         on = self.settings.get("map", "show_faults")
         self.faults.setChecked(on)
         self.map.set_faults(on)
+        self.radius_toggle.setChecked(self.settings.get("map", "show_radius"))
+        shown = self.settings.get("map", "show_stations")
+        self.station_markers.setChecked(shown)
+        if shown != self._stations_shown:
+            self._station_count = -1
+            self.refresh_network()
         station = self.controller.station()
         radius = self.settings.get("map", "local_radius_km")
         self.zoom.suspend_seconds = self.settings.get("map", "suspend_seconds")
@@ -894,7 +920,7 @@ class MapView(QWidget):
                 marker = {"type": "FeatureCollection", "features": [{
                     "type": "Feature", "properties": {},
                     "geometry": {"type": "Point", "coordinates": [station.longitude, station.latitude]}}]}
-                if self.view == "local":
+                if self.view == "local" and self.settings.get("map", "show_radius"):
                     circle = map_data.radius_circle(station.latitude, station.longitude, radius)
             self.map.set_data(map_data.events_geojson(self.events, station,
                                                     self.newest.id if self.newest else ""), marker, circle,

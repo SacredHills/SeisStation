@@ -29,6 +29,7 @@ sonification, USGS catalogue, maps and tentative matching, settings, Windows and
   updates are now shown under the map.
 * A selected earthquake can be unselected.
 * Detections are no longer matched to earthquakes far too small for their distance, including old matches.
+* Checkboxes to hide the station markers and the radius circle on the map.
 * Any live station can be shown on the main waveform, spectrogram and drum.
 * Fault lines checkbox on the map (GEM Global Active Faults, CC BY-SA 4.0).
 * Fixed estimated wave circles looking solid on the basic map.

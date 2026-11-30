@@ -74,7 +74,8 @@ Below it are the connection state, the station on display, recording and alert s
 
 **Map.** **Local** shows your area and **Worldwide** the globe. The newest earthquake blinks. Click one in the
 list to find it, double-click for details, and press Esc to let it go. **Map settings** holds the filters.
-**Fault lines** adds mapped faults (coverage is incomplete).
+**Fault lines** adds mapped faults (coverage is incomplete). **Station markers** and **Radius circle** show or
+hide the other stations and the dashed circle.
 
 ## Live stations
 
