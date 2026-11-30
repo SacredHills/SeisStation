@@ -52,7 +52,7 @@ class ChannelStore {
     fun buffer(channel: String): SampleBuffer? = buffers[channel]
 
     fun add(network: String, station: String, channel: String, start: Double, rate: Double, samples: IntArray) {
-        if (channel !in buffers) {
+        if (!buffers.containsKey(channel)) {
             if (buffers.size >= MAX_CHANNELS) return
             buffers.putIfAbsent(channel, SampleBuffer(SECONDS))
             mutableChannels.value = buffers.keys.sortedWith(compareBy({ order(it) }, { it }))
