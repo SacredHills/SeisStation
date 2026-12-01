@@ -633,3 +633,24 @@ def test_station_panel_holds_any_number_of_stations(window):
     for i in range(40):
         window.watch.add(f"XT.S{i:03}")
     assert len(window.watch.watched) == 40
+
+
+def test_rotate_drum_button(qapp, window):
+    window.connect_station()
+    window.sidebar.setCurrentRow(1)
+    mode, settings = window.drum, window.controller.settings
+    assert pump(qapp, 15, lambda: mode.state is not None and mode.state.channel)
+    paper = mode.drum.surface
+    mode.rotate.click()
+    assert settings.get("drum", "rotated") and mode.renderer.rotated
+    assert mode.drum.surface is paper                      # turning the view keeps the paper
+    assert not settings.get("drum", "panel_rotated")       # the other drum has its own button
+    pump(qapp, 0.3)
+    mode.rotate.click()
+    assert not settings.get("drum", "rotated") and not mode.renderer.rotated
+    window.sidebar.setCurrentRow(0)
+    window.digital.drum_toggle.click()
+    panel = window.digital.drum_panel
+    assert pump(qapp, 15, lambda: panel.renderer is not None)
+    panel.rotate.click()
+    assert panel.renderer.rotated and settings.get("drum", "panel_rotated") and not mode.rotate.isChecked()

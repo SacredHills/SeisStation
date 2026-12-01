@@ -18,6 +18,7 @@ sonification, USGS catalogue, maps and tentative matching, settings, Windows and
 * The station popup has its own spectrogram sensitivity, levels and palette.
 * Faster builds with quicker (somewhat larger) installer compression.
 * A Drum button shows the drum above the waveform on the digital screen.
+* A Rotate drum button shows either drum turned on its side.
 * Map filter and zoom controls fold away behind a Map settings button.
 * Renamed to SeisStation. Existing settings and recordings carry over.
 * Alerts float over the bottom of the window instead of resizing the views, and resizing keeps the drum zoom.

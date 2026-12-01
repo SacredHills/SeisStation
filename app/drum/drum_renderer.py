@@ -10,7 +10,7 @@ import os
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPen, QPolygonF
+from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPen, QPolygonF, QTransform
 from PySide6.QtWidgets import QWidget
 
 
@@ -65,6 +65,7 @@ class Fallback2DRenderer(QWidget):
         self.zoom = 1.0
         self.pan = QPointF(0, 0)
         self._drag: QPointF | None = None
+        self.rotated = False                    # turned a quarter turn: the trace runs left to right
 
     def set_view(self, view: str) -> None:
         self.view = view
@@ -78,6 +79,17 @@ class Fallback2DRenderer(QWidget):
     def set_follow(self, follow: bool) -> None:
         self.follow = follow
         self.update()
+
+    def set_rotated(self, rotated: bool) -> None:
+        if rotated != self.rotated:
+            self.rotated = rotated
+            self.reset_camera()
+
+    def _turn(self) -> float:
+        """Degrees the picture is turned clockwise (QPainter's sense); later trace then lies to the right."""
+        if not self.rotated or self._controller is None:
+            return 0.0
+        return -90.0 if self._controller.geometry.direction < 0 else 90.0
 
     def set_fill(self, fill: bool) -> None:
         """Use smaller margins, for a small panel."""
@@ -93,7 +105,8 @@ class Fallback2DRenderer(QWidget):
 
     def mouseMoveEvent(self, event):
         if self._drag is not None:
-            self.pan += event.position() - self._drag
+            moved = QTransform().rotate(-self._turn()).map(event.position() - self._drag)
+            self.pan += moved
             self._drag = event.position()
             self.update()
 
@@ -124,10 +137,18 @@ class Fallback2DRenderer(QWidget):
             painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Mechanical drum")
             return
         geometry = controller.geometry
+        view_width, view_height = self.width(), self.height()
+        turn = self._turn()
+        if turn:
+            # draw as usual into an upright frame, then turn the frame
+            view_width, view_height = view_height, view_width
+            painter.translate(self.width() / 2, self.height() / 2)
+            painter.rotate(turn)
+            painter.translate(-view_width / 2, -view_height / 2)
         zoom = (2.6 if self.view == "closeup" else 1.0) * self.zoom
         radius = geometry.radius_mm
         margin = 48 if self.fill else 70
-        scale = min((self.width() - 90) / geometry.width_mm, (self.height() - margin) / (2 * radius)) * zoom
+        scale = min((view_width - 90) / geometry.width_mm, (view_height - margin) / (2 * radius)) * zoom
         rest = state.pose.axial_mm - state.pose.deflection_mm
         if self.view == "closeup" and self._closeup_centre is None:
             self._closeup_centre = rest             # point at the needle once
@@ -137,7 +158,7 @@ class Fallback2DRenderer(QWidget):
             centre_axial = self._closeup_centre
         else:
             centre_axial = geometry.width_mm / 2
-        cx, cy = self.width() / 2 + self.pan.x(), self.height() / 2 + self.pan.y() - (8 if self.fill else 0)
+        cx, cy = view_width / 2 + self.pan.x(), view_height / 2 + self.pan.y() - (8 if self.fill else 0)
         left = cx - centre_axial * scale
         width = geometry.width_mm * scale
         radius_px = radius * scale
@@ -151,7 +172,7 @@ class Fallback2DRenderer(QWidget):
         for x in (left - 36, left + width + 18):
             painter.drawRoundedRect(QRectF(x, cy - 18, 18, radius_px + 38), 4, 4)
         top, bottom = int(cy - radius_px), int(cy + radius_px)
-        first, last = max(top, 0), min(bottom, self.height())
+        first, last = max(top, 0), min(bottom, view_height)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         if last > first:
             u_now = (state.time / geometry.period) % 1.0

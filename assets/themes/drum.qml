@@ -14,6 +14,7 @@ Item {
     property real pitch: -22
     property real yaw: -24
     property real distance: 620
+    property real roll: 0           // camera turn about the line of sight, in degrees
     property real targetX: 0
     property real targetY: -8
     property real targetZ: 0
@@ -42,6 +43,7 @@ Item {
             eulerRotation: Qt.vector3d(root.pitch, root.yaw, 0)
             PerspectiveCamera {
                 position: Qt.vector3d(0, 0, root.distance)
+                eulerRotation.z: root.roll
                 fieldOfView: 40
                 clipNear: 5
                 clipFar: 6000
@@ -239,6 +241,13 @@ Item {
         onPositionChanged: (mouse) => {
             var dx = mouse.x - lastX
             var dy = mouse.y - lastY
+            if (root.roll !== 0) {
+                // turned view: give the movement in the drum's own directions
+                var turn = root.roll < 0 ? 1 : -1
+                var across = dx
+                dx = -turn * dy
+                dy = turn * across
+            }
             if ((mouse.buttons & (Qt.RightButton | Qt.MiddleButton)) || (mouse.modifiers & Qt.ShiftModifier)) {
                 root.pan(dx, dy)
             } else {

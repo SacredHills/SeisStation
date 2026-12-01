@@ -13,7 +13,7 @@ from app.ui.widgets import PlaybackBar, SettingEditor, button, row
 from app.utilities.time_utils import iso
 
 LIVE_ONLY = {"view", "renderer", "playback_speed", "follow_needle", "digital_panel", "panel_view",
-             "panel_follow"}     # changes that keep the paper
+             "panel_follow", "rotated", "panel_rotated"}     # changes that keep the paper
 
 
 class DrumMode(QWidget):
@@ -41,6 +41,9 @@ class DrumMode(QWidget):
         self.follow = QCheckBox("Keep needle centered")
         self.follow.setChecked(self.settings.get("drum", "follow_needle"))
         self.follow.toggled.connect(lambda on: self.settings.set("drum", follow_needle=on))
+        self.rotate = button("Rotate drum", lambda on: self.settings.set("drum", rotated=on), checkable=True,
+                             tip="Turn the drum a quarter turn, so that the trace runs left to right")
+        self.rotate.setChecked(self.settings.get("drum", "rotated"))
         self.playback_bar = PlaybackBar(self.show_live)
         self.status = QLabel()
         self.status.setObjectName("dim")
@@ -60,7 +63,7 @@ class DrumMode(QWidget):
         self.mouse_hint = mouse = QLabel("Drag: turn · Right-drag or Shift-drag: move · Wheel: zoom")
         mouse.setObjectName("dim")
         mouse.setWordWrap(True)
-        column.addLayout(row(button("Center needle", self.center_needle), self.follow,
+        column.addLayout(row(button("Center needle", self.center_needle), self.follow, self.rotate,
                              button("Reset camera", self.reset_camera), mouse))
         column.addWidget(self.notice_label)
         column.addWidget(self.playback_bar)
@@ -132,6 +135,7 @@ class DrumMode(QWidget):
         finally:
             self._creating = False
         self.holder_layout.addWidget(self.renderer)
+        self.renderer.set_rotated(self.settings.get("drum", "rotated"))
         self.renderer.set_view(self.settings.get("drum", "view"))
         self.renderer.set_follow(self.settings.get("drum", "follow_needle"))
         self.mouse_hint.setText("Drag: turn · Right-drag or Shift-drag: move · Wheel: zoom"
@@ -164,6 +168,13 @@ class DrumMode(QWidget):
             self.follow.blockSignals(False)
             if self.renderer:
                 self.renderer.set_follow(follow)
+        if "rotated" in keys:
+            rotated = self.settings.get("drum", "rotated")
+            self.rotate.blockSignals(True)
+            self.rotate.setChecked(rotated)
+            self.rotate.blockSignals(False)
+            if self.renderer:
+                self.renderer.set_rotated(rotated)
         if "playback_speed" in keys and self.playback_bar.playback:
             self.playback_bar.playback.set_speed(self.settings.get("drum", "playback_speed"))
             self.playback_bar.set_playback(self.playback_bar.playback)

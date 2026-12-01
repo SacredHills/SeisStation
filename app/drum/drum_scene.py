@@ -66,6 +66,7 @@ class Drum3DRenderer(QQuickWidget):
         self.follow = False
         self.fill = False
         self._fitted = 0.0                      # camera distance chosen to fill the panel
+        self.rotated = False                    # turned a quarter turn: the trace runs left to right
         self.view = "perspective"
         self.set_view(self.view)
 
@@ -84,12 +85,29 @@ class Drum3DRenderer(QQuickWidget):
         self.fill = fill
         self.set_view(self.view)
 
+    def set_rotated(self, rotated: bool) -> None:
+        if rotated != self.rotated:
+            self.rotated = rotated
+            self._roll()
+            self.set_view(self.view)
+
+    def _roll(self) -> None:
+        """Turn the picture so that, when rotated, later trace lies to the right."""
+        direction = self._shape[2] if self._shape else -1
+        # the camera turns one way and the picture the other: front moving up needs it anticlockwise
+        roll = -90.0 if direction < 0 else 90.0
+        self.root.setProperty("roll", roll if self.rotated else 0.0)
+
     def _fit(self, keep_zoom: bool = False) -> None:
-        if not self.fill or self.height() < 1:
+        if not (self.fill or self.rotated) or self.height() < 1:
             return
         radius, width = self._shape[:2] if self._shape else (95.5, 300.0)
         # visible height needed at the front of the paper (camera field of view is 40 degrees, vertical)
-        needed = max(2 * radius * 1.2, (width + 100) * self.height() / max(self.width(), 1))
+        aspect = self.height() / max(self.width(), 1)
+        if self.rotated:                        # the axle stands upright
+            needed = max(width + 120, (2 * radius + 150) * aspect)
+        else:
+            needed = max(2 * radius * 1.2, (width + 100) * aspect)
         distance = needed / (2 * math.tan(math.radians(20))) + radius
         distance *= VIEWS[self.view][2] / VIEWS["front"][2]
         zoom = self.root.property("distance") / self._fitted if keep_zoom and self._fitted else 1.0
@@ -98,7 +116,7 @@ class Drum3DRenderer(QQuickWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        if self.fill:
+        if self.fill or self.rotated:
             self._fit(keep_zoom=True)
 
     def reset_camera(self) -> None:
@@ -133,6 +151,7 @@ class Drum3DRenderer(QQuickWidget):
             self.geometry_item.rebuild(*shape)
             self.root.setProperty("drumRadius", shape[0])
             self.root.setProperty("drumWidth", shape[1])
+            self._roll()
             self._fit(keep_zoom=True)
         key = (id(controller.surface), state.texture_revision)
         if key != self._key:

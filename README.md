@@ -101,6 +101,8 @@ unconfirmed, have no magnitude and can be wrong.
 
 * **Move the camera:** drag to turn, right-drag or Shift-drag to move, scroll to zoom. **Center needle**,
   **Keep needle centered** and **Reset camera** help you find your place.
+* **Rotate drum** turns the drum a quarter turn, so that the trace runs left to right. With the drum turning
+  up, newer lines are added above older ones; set **Rotation** to *down* to add them below.
 * **Speed and paper:** set the drum speed (or seconds per revolution), paper advance, rotation direction, and
   whether the needle starts by time of day or at the left edge.
 * **Size of the trace:** **Amplitude gain** and **Needle sensitivity** change only the drawing, not your data.

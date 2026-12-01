@@ -33,6 +33,8 @@ class DrumPanel(QWidget):
         self.view.activated.connect(lambda _: self.settings.set("drum", panel_view=self.view.currentData()))
         self.follow = QCheckBox("Keep needle centered")
         self.follow.toggled.connect(lambda on: self.settings.set("drum", panel_follow=on))
+        self.rotate = button("Rotate drum", lambda on: self.settings.set("drum", panel_rotated=on), checkable=True,
+                             tip="Turn the drum a quarter turn, so that the trace runs left to right")
         self.status = QLabel()
         self.status.setObjectName("dim")
         self.holder = QWidget()
@@ -41,7 +43,7 @@ class DrumPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(2)
-        layout.addLayout(row(QLabel("Drum"), self.view, self.follow,
+        layout.addLayout(row(QLabel("Drum"), self.view, self.follow, self.rotate,
                              button("Reset camera", self.reset_camera), self.status))
         layout.addWidget(self.holder, 1)
         self.timer = QTimer(self, interval=33, timeout=self.tick)
@@ -52,6 +54,9 @@ class DrumPanel(QWidget):
         self.follow.blockSignals(True)
         self.follow.setChecked(self.settings.get("drum", "panel_follow"))
         self.follow.blockSignals(False)
+        self.rotate.blockSignals(True)
+        self.rotate.setChecked(self.settings.get("drum", "panel_rotated"))
+        self.rotate.blockSignals(False)
 
     def settings_changed(self, keys: list[str]) -> None:
         self.sync()
@@ -62,6 +67,8 @@ class DrumPanel(QWidget):
         if self.renderer is not None:
             if "panel_view" in keys:
                 self.renderer.set_view(self.settings.get("drum", "panel_view"))
+            if "panel_rotated" in keys:
+                self.renderer.set_rotated(self.settings.get("drum", "panel_rotated"))
             if "panel_follow" in keys:
                 self.renderer.set_follow(self.settings.get("drum", "panel_follow"))
 
@@ -83,6 +90,7 @@ class DrumPanel(QWidget):
         self.renderer.setToolTip(notice or "Drag to turn or move · scroll to zoom")
         self.holder_layout.addWidget(self.renderer)
         self.renderer.set_fill(True)
+        self.renderer.set_rotated(self.settings.get("drum", "panel_rotated"))
         self.renderer.set_view(self.settings.get("drum", "panel_view"))
         self.renderer.set_follow(self.settings.get("drum", "panel_follow"))
 

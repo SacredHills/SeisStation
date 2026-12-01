@@ -229,10 +229,12 @@ SCHEMA: dict[str, tuple[str, tuple[Field, ...]]] = {
         _f("renderer", "Renderer", "auto", choices=("auto", "3d", "2d")),
         _f("view", "Camera view", "perspective", choices=("perspective", "front", "side", "closeup")),
         _f("follow_needle", "Keep the needle centered", False),
+        _f("rotated", "Drum turned on its side (trace runs left to right)", False),
         _f("digital_panel", "Show the drum on the digital screen", False),
         _f("panel_view", "Digital screen drum: camera view", "front",
            choices=("perspective", "front", "side", "closeup")),
         _f("panel_follow", "Digital screen drum: keep the needle centered", False),
+        _f("panel_rotated", "Digital screen drum: turned on its side", False),
     )),
     "recording": ("Recording", (
         _f("continuous", "Continuous recording", True),
