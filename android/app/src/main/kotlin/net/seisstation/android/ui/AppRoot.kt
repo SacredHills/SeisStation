@@ -12,6 +12,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -58,6 +61,7 @@ private enum class Tab(val label: String, val icon: Int) {
     QUAKES("Quakes", R.drawable.ic_quakes),
     MAP("Map", R.drawable.ic_quakes),
     WATCH("Watch", R.drawable.ic_live),
+    EVENTS("Events", R.drawable.ic_alert),
     STATIONS("Stations", R.drawable.ic_stations),
     SETTINGS("Settings", R.drawable.ic_settings),
 }
@@ -67,8 +71,9 @@ private enum class Tab(val label: String, val icon: Int) {
 fun AppRoot(engine: Engine) {
     SeisTheme {
         val tablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
-        val tabs = if (tablet) listOf(Tab.DASHBOARD, Tab.DRUM, Tab.MAP, Tab.WATCH, Tab.STATIONS, Tab.SETTINGS)
-        else listOf(Tab.LIVE, Tab.DRUM, Tab.QUAKES, Tab.STATIONS, Tab.SETTINGS)
+        val tabs = if (tablet) listOf(Tab.DASHBOARD, Tab.DRUM, Tab.MAP, Tab.WATCH, Tab.EVENTS, Tab.STATIONS,
+            Tab.SETTINGS)
+        else listOf(Tab.LIVE, Tab.DRUM, Tab.QUAKES, Tab.EVENTS, Tab.STATIONS, Tab.SETTINGS)
         var chosen by rememberSaveable { mutableStateOf(tabs.first()) }
         val tab = if (chosen in tabs) chosen else tabs.first()
         // each screen keeps its own scroll positions and typed text while you look at another
@@ -111,12 +116,17 @@ fun AppRoot(engine: Engine) {
                             modifier = Modifier.semantics { contentDescription = "Hide side bar" },
                         ) { Text("«", fontSize = 22.sp) }
                         FullScreenButton()
-                        tabs.forEach { t ->
-                            NavigationRailItem(
-                                selected = tab == t, onClick = { chosen = t },
-                                icon = { Icon(painterResource(t.icon), contentDescription = null) },
-                                label = { Text(t.label) },
-                            )
+                        // a short screen can scroll to the last tabs
+                        Column(Modifier.verticalScroll(rememberScrollState()),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            tabs.forEach { t ->
+                                NavigationRailItem(
+                                    selected = tab == t, onClick = { chosen = t },
+                                    icon = { Icon(painterResource(t.icon), contentDescription = null) },
+                                    label = { Text(t.label) },
+                                )
+                            }
                         }
                     }
                     val screen = Modifier.weight(1f).fillMaxHeight()
@@ -156,6 +166,7 @@ fun AppRoot(engine: Engine) {
                                 MapPanel(engine, { chosen = home }, Modifier.fillMaxWidth().weight(1f))
                             }
                             Tab.WATCH -> WatchScreen(engine, shown, screen)
+                            Tab.EVENTS -> EventsScreen(engine, screen)
                             Tab.STATIONS -> StationsScreen(engine, shown, screen)
                             Tab.SETTINGS -> SettingsScreen(engine, screen)
                         }

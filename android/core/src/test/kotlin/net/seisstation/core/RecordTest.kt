@@ -130,6 +130,18 @@ class RecordTest {
         assertTrue("$mine", mine.count { it in ranked } >= ranked.size - 1)
     }
 
+    @Test fun usgsProductsAreRead() {
+        val details = UsgsDetails.parse("""{"properties": {"url": "https://u/x", "felt": 12, "products": {
+            "origin": [{}], "shakemap": [{"preferredWeight": 2, "properties": {"maxmmi": "5.1"},
+            "contents": {"download/intensity.jpg": {"url": "https://u/i.jpg"}}}]}}}""")
+        assertEquals(listOf("origin", "shakemap"), details.products)
+        assertEquals(12, details.felt)
+        assertEquals("https://u/x/shakemap", details.shakeMapPage)
+        assertEquals("https://u/i.jpg", details.shakeMapImage)
+        assertEquals("5.1", details.maxIntensity)
+        assertNull(UsgsDetails.parse("""{"properties": {}}""").shakeMapPage)
+    }
+
     // ---- files ---------------------------------------------------------------------
 
     private fun noise(count: Int, size: Int, seed: Long = 5) =
@@ -198,6 +210,17 @@ class RecordTest {
         assertEquals("nslc,time_utc,epoch_seconds,value\r\n" +
             "AM.R0000.00.EHZ,2026-01-02T03:04:05.500Z,1767323045.500000,7\r\n" +
             "AM.R0000.00.EHZ,2026-01-02T03:04:05.510Z,1767323045.510000,-8\r\n", out.toString())
+    }
+
+    @Test fun aBufferCanBeExportedAroundItsGaps() {
+        val buffer = SampleBuffer(60.0)
+        buffer.add(10.0, 100.0, intArrayOf(1, 2, 3))
+        buffer.addValues(20.0, 100.0, doubleArrayOf(4.5))
+        val parts = buffer.segments("AM.R0000.00.EHZ", 0.0, 30.0)
+        assertEquals(listOf(10.0, 20.0), parts.map { Math.round(it.start * 100) / 100.0 })
+        assertTrue(parts[0].integer)
+        assertFalse(parts[1].integer)
+        assertArrayEquals(doubleArrayOf(1.0, 2.0, 3.0), parts[0].data, 0.0)
     }
 
     // ---- audio ---------------------------------------------------------------------

@@ -48,21 +48,27 @@ private val Label = Color(0xFF55503F)
 @Composable
 fun DrumPanel(engine: Engine, modifier: Modifier = Modifier, panel: Boolean = false) {
     val settings by engine.settings.collectAsState()
-    if (settings.drum3d) Drum3d(engine, panel, modifier) else FlatDrum(engine, modifier)
+    // a replay is drawn on the flat drum
+    if (settings.drum3d && LocalReplay.current == null) Drum3d(engine, panel, modifier)
+    else FlatDrum(engine, modifier)
 }
 
 /** A flat drum chart: one line per period of time, newest at the bottom, drawn left to right. */
 @Composable
 private fun FlatDrum(engine: Engine, modifier: Modifier) {
     val settings by engine.settings.collectAsState()
-    val store by engine.store.collectAsState()
+    val store = shownStore(engine)
+    val replay = LocalReplay.current
     val channels by store.channels.collectAsState()
     val shown = activeChannel(engine)
     val channel = settings.drum.channel.takeIf { it in channels } ?: shown
     val margin = with(LocalDensity.current) { 46.dp.toPx() }
     var width by remember { mutableIntStateOf(0) }
-    val rows = settings.drumHours * 60 / settings.rowMinutes
-    val page by produceState<DrumPage?>(null, store, channel, width, rows, settings.rowMinutes, settings.drumGain,
+    // a short recording gets a line a minute, so that there is something to see
+    val rowSeconds = if (replay != null && replay.length <= 1800) 60 else settings.rowMinutes * 60
+    val rows = if (replay != null) (kotlin.math.ceil(replay.length / rowSeconds).toInt() + 1).coerceIn(4, 120)
+    else settings.drumHours * 60 / settings.rowMinutes
+    val page by produceState<DrumPage?>(null, store, channel, width, rows, rowSeconds, settings.drumGain,
         settings.filterOn, settings.filterLow, settings.filterHigh) {
         var seen = -1L
         if (store.buffer(channel) == null) value = null
@@ -73,7 +79,7 @@ private fun FlatDrum(engine: Engine, modifier: Modifier) {
                 value = withContext(Dispatchers.Default) {
                     val offset = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 1000
                     Drum.page(
-                        buffer, rows, settings.rowMinutes * 60, (width - margin).toInt(), settings.drumGain,
+                        buffer, rows, rowSeconds, (width - margin).toInt(), settings.drumGain,
                         if (settings.filterOn) settings.filterLow else 0.0,
                         if (settings.filterOn) settings.filterHigh else 0.0, offset,
                     )

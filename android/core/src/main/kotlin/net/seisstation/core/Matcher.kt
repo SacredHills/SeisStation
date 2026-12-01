@@ -30,6 +30,7 @@ data class MatchOptions(
 object Matcher {
     const val POTENTIAL = "Potential match"
     const val POSSIBLE = "Possible match"
+    const val NONE = "No match found"
     const val MAX_TRAVEL = 2000.0
     const val KM_PER_DEGREE = 111.19492664455873
     private const val TOO_SMALL_MARGIN = 1.0

@@ -7,7 +7,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import net.seisstation.android.ui.AppRoot
 
@@ -22,6 +26,15 @@ class MainActivity : ComponentActivity() {
             engine.settings.collect {
                 if (it.keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
+        // the service can only be started while the app is on screen
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                engine.settings
+                    .map { listOf(it.background, it.shakeConfigured, it.detector.enabled, it.recording) }
+                    .distinctUntilChanged()
+                    .collect { RecordService.apply(this@MainActivity, engine.settings.value) }
             }
         }
         setContent { AppRoot(engine) }

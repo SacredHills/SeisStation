@@ -79,7 +79,9 @@ fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
-private enum class Page(val label: String) { GENERAL("General"), DRUM("Drum") }
+private enum class Page(val label: String) {
+    GENERAL("General"), DRUM("Drum"), DETECTION("Detection"), RECORDING("Recording")
+}
 
 @Composable
 fun SettingsScreen(engine: Engine, modifier: Modifier = Modifier) {
@@ -92,8 +94,13 @@ fun SettingsScreen(engine: Engine, modifier: Modifier = Modifier) {
             }
         }
         pages.SaveableStateProvider(page.name) {
-            if (page == Page.GENERAL) GeneralSettings(engine, Modifier.fillMaxWidth().weight(1f))
-            else DrumSettings(engine, Modifier.fillMaxWidth().weight(1f))
+            val rest = Modifier.fillMaxWidth().weight(1f)
+            when (page) {
+                Page.GENERAL -> GeneralSettings(engine, rest)
+                Page.DRUM -> DrumSettings(engine, rest)
+                Page.DETECTION -> DetectionSettings(engine, rest)
+                Page.RECORDING -> RecordingSettingsPage(engine, rest)
+            }
         }
     }
 }
@@ -256,6 +263,11 @@ private fun GeneralSettings(engine: Engine, modifier: Modifier) {
             }
         }) { Text("Save filter") }
         if (filterMessage.isNotEmpty()) Note(filterMessage)
+        Toggle("Use the filter on the spectrogram", s.filterSpectrogram) { on ->
+            engine.change { it.copy(filterSpectrogram = on) }
+        }
+        Note("The Filter button above the waveform turns the filter on and off. Switch this off to keep the " +
+            "spectrograms unfiltered while the waveform is filtered.")
         Note("Spectrogram colours")
         ChipRow { spectrogramPalettes.forEach { p -> Chip(p, s.palette == p) { engine.change { it.copy(palette = p) } } } }
         Toggle("Map follows the newest earthquake", s.followNewest) { on ->
@@ -267,7 +279,8 @@ private fun GeneralSettings(engine: Engine, modifier: Modifier) {
         Heading("About")
         Note("Earthquakes: U.S. Geological Survey. Live stations: EarthScope (SeedLink and station service). " +
             "Maps: Natural Earth. Faults: GEM Global Active Faults (CC BY-SA 4.0). " +
-            "Amplitudes are raw counts from the instrument. Data are collected only while the app is open.")
+            "Amplitudes are raw counts from the instrument. Data are collected only while the app is open, unless " +
+            "background recording is on (Recording).")
         Text("")
     }
 }

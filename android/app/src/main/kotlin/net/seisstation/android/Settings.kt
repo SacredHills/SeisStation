@@ -2,7 +2,11 @@ package net.seisstation.android
 
 import android.content.Context
 import android.content.SharedPreferences
+import net.seisstation.core.AudioSettings
 import net.seisstation.core.Calibration
+import net.seisstation.core.DetectorConfig
+import net.seisstation.core.MatchOptions
+import net.seisstation.core.RecordingSettings
 import net.seisstation.core.DrumConfig
 import net.seisstation.core.Home
 import net.seisstation.core.RemoteStation
@@ -29,6 +33,8 @@ data class Settings(
     val followNewest: Boolean = true,
     val keepScreenOn: Boolean = false,
     val filterOn: Boolean = false,
+    /** Whether the spectrograms use that filter too, when it is on. */
+    val filterSpectrogram: Boolean = true,
     val filterLow: Double = 0.7,
     val filterHigh: Double = 9.0,
     val waveSeconds: Int = 60,
@@ -67,6 +73,17 @@ data class Settings(
     val watchSensitivity: Map<String, Float> = emptyMap(),
     /** The station shown on the main views; null for your own Shake. */
     val station: RemoteStation? = null,
+    /** Event detection on your own Shake. */
+    val detector: DetectorConfig = DetectorConfig(),
+    /** Compare detections with the USGS catalogue. */
+    val matchEvents: Boolean = true,
+    val matching: MatchOptions = MatchOptions(),
+    val recording: RecordingSettings = RecordingSettings(),
+    val audio: AudioSettings = AudioSettings(),
+    /** Keep receiving, detecting and recording when the app is not on screen. */
+    val background: Boolean = false,
+    /** The station code written into files when the Shake sends UDP, which does not name itself. */
+    val udpStation: String = "R0000",
 ) {
     val calibration: Calibration
         get() = calibrations.firstOrNull { it.name == calibrationName } ?: Calibration()
@@ -94,6 +111,7 @@ data class Settings(
             putBoolean("followNewest", followNewest)
             putBoolean("keepScreenOn", keepScreenOn)
             putBoolean("filterOn", filterOn)
+            putBoolean("filterSpectrogram", filterSpectrogram)
             putString("filterLow", filterLow.toString())
             putString("filterHigh", filterHigh.toString())
             putInt("waveSeconds", waveSeconds)
@@ -124,6 +142,13 @@ data class Settings(
             putString("watchSpectra", watchSpectra.joinToString(";"))
             putString("watchSensitivity", watchSensitivity.entries.joinToString(";") { "${it.key}=${it.value}" })
             putString("station", station?.let { write(it) })
+            putString("detector", RecordSettings.write(detector))
+            putBoolean("matchEvents", matchEvents)
+            putString("matching", RecordSettings.write(matching))
+            putString("recording", RecordSettings.write(recording))
+            putString("audio", RecordSettings.write(audio))
+            putBoolean("background", background)
+            putString("udpStation", udpStation)
         }.apply()
     }
 
@@ -174,6 +199,7 @@ data class Settings(
                 followNewest = p.getBoolean("followNewest", d.followNewest),
                 keepScreenOn = p.getBoolean("keepScreenOn", d.keepScreenOn),
                 filterOn = p.getBoolean("filterOn", d.filterOn),
+                filterSpectrogram = p.getBoolean("filterSpectrogram", d.filterSpectrogram),
                 filterLow = number("filterLow", d.filterLow),
                 filterHigh = number("filterHigh", d.filterHigh),
                 waveSeconds = p.getInt("waveSeconds", d.waveSeconds),
@@ -209,6 +235,13 @@ data class Settings(
                 watchSpectra = p.getString("watchSpectra", "").orEmpty().split(";").filter { it.isNotEmpty() }.toSet(),
                 watchSensitivity = readNumbers(p.getString("watchSensitivity", "")),
                 station = station,
+                detector = RecordSettings.detector(p.getString("detector", null)),
+                matchEvents = p.getBoolean("matchEvents", d.matchEvents),
+                matching = RecordSettings.match(p.getString("matching", null)),
+                recording = RecordSettings.recording(p.getString("recording", null)),
+                audio = RecordSettings.audio(p.getString("audio", null)),
+                background = p.getBoolean("background", d.background),
+                udpStation = p.getString("udpStation", d.udpStation) ?: d.udpStation,
             )
         }
     }

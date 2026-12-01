@@ -15,6 +15,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -28,7 +29,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import net.seisstation.android.ChannelStore
 import net.seisstation.android.Engine
+import net.seisstation.android.Replay
 import net.seisstation.core.LinkState
 
 /** Which station is shown, how its connection is doing, and its channels. */
@@ -91,8 +94,18 @@ fun SourceBar(engine: Engine, onChooseStation: () -> Unit, modifier: Modifier = 
 /** The selected channel, or the first one when the selection is not available. */
 @Composable
 fun activeChannel(engine: Engine): String {
-    val store by engine.store.collectAsState()
+    val store = shownStore(engine)
     val channels by store.channels.collectAsState()
     val selected by engine.channel.collectAsState()
     return if (selected in channels) selected else channels.firstOrNull().orEmpty()
+}
+
+/** The recording being replayed in the charts below, if any. */
+val LocalReplay = compositionLocalOf<Replay?> { null }
+
+/** The data the charts show: a replayed recording, or else the station on the main views. */
+@Composable
+fun shownStore(engine: Engine): ChannelStore {
+    val live by engine.store.collectAsState()
+    return LocalReplay.current?.store ?: live
 }

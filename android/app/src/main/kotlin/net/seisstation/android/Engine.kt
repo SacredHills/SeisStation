@@ -31,6 +31,7 @@ import net.seisstation.core.LinkState
 import net.seisstation.core.Quake
 import net.seisstation.core.RemoteStation
 import net.seisstation.core.SampleBuffer
+import net.seisstation.core.Segment
 import net.seisstation.core.SeedLinkFeed
 import net.seisstation.core.Stations
 import net.seisstation.core.StationWatch
@@ -51,6 +52,8 @@ data class StationState(
     val loading: Boolean = false,
     val error: String? = null,
 )
+
+enum class EventsPage(val label: String) { DETECTIONS("Detections"), RECORDINGS("Recordings"), AUDIO("Audio") }
 
 /** The map as you left it. */
 class MapMemory {
@@ -73,9 +76,10 @@ data class DetectionState(
     val message: String = "",
 )
 
-/** The data received from one station, one buffer per channel. */
-class ChannelStore {
+/** The data received from one station, one buffer of [seconds] per channel. */
+class ChannelStore(private val seconds: Double = SECONDS) {
     private val buffers = ConcurrentHashMap<String, SampleBuffer>()
+    private val codes = ConcurrentHashMap<String, String>()
     private val mutableChannels = MutableStateFlow<List<String>>(emptyList())
     private val mutableName = MutableStateFlow("")
     val channels: StateFlow<List<String>> = mutableChannels.asStateFlow()
@@ -84,13 +88,30 @@ class ChannelStore {
     fun buffer(channel: String): SampleBuffer? = buffers[channel]
 
     fun add(network: String, station: String, channel: String, start: Double, rate: Double, samples: IntArray) {
+        if (station.isNotEmpty()) mutableName.value = "$network.$station"
+        bufferFor(channel)?.add(start, rate, samples)
+    }
+
+    /** Data read from a recording. */
+    fun add(segment: Segment) {
+        val parts = segment.nslc.split('.')
+        if (parts.size == 4 && parts[1].isNotEmpty()) mutableName.value = "${parts[0]}.${parts[1]}"
+        codes[segment.channel] = segment.nslc
+        bufferFor(segment.channel)?.addValues(segment.start, segment.rate, segment.data)
+    }
+
+    /** The full code "network.station.location.channel" of a channel, as far as it is known. */
+    fun code(channel: String): String = codes[channel] ?: "...$channel"
+
+    fun name(channel: String, nslc: String) { codes[channel] = nslc }
+
+    private fun bufferFor(channel: String): SampleBuffer? {
         if (!buffers.containsKey(channel)) {
-            if (buffers.size >= MAX_CHANNELS) return
-            buffers.putIfAbsent(channel, SampleBuffer(SECONDS))
+            if (buffers.size >= MAX_CHANNELS) return null
+            buffers.putIfAbsent(channel, SampleBuffer(seconds))
             mutableChannels.value = buffers.keys.sortedWith(compareBy({ order(it) }, { it }))
         }
-        if (station.isNotEmpty()) mutableName.value = "$network.$station"
-        buffers[channel]?.add(start, rate, samples)
+        return buffers[channel]
     }
 
     fun oldest(): Double = buffers.values.filter { !it.isEmpty() }.minOfOrNull { it.startTime() } ?: 0.0
@@ -114,7 +135,10 @@ class ChannelStore {
 /** Seconds of earlier data asked for when the Watch tab opens: its charts and the detector's warm up. */
 private const val WATCH_HISTORY = 150.0
 
-/** Holds the connections and data. Connections run only while the app is on screen. */
+/**
+ * Holds the connections and data. Connections run while the app is on screen; your own Shake also stays
+ * connected in the background while the background service holds it.
+ */
 class Engine(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val mutableSettings = MutableStateFlow(Settings.load(context))
@@ -209,22 +233,64 @@ class Engine(private val context: Context) {
     private var monitorStatus = LinkStatus()
     private var watching: Job? = null
 
+    val logbook = Logbook(context) { settings.value }
+    val sound = SoundPlayer()
+
+    /** The page of the Events tab, and the detection opened on it. */
+    val eventsPage = MutableStateFlow(EventsPage.DETECTIONS)
+    val openedEvent = MutableStateFlow<Long?>(null)
+
+    /** The recording being replayed and the audio being listened to, kept while you look at other screens. */
+    val replay = MutableStateFlow<Replay?>(null)
+    val audio = AudioState()
+
+    /** Why background recording could not start. */
+    val backgroundProblem = MutableStateFlow<String?>(null)
+
+    /** True while the background service keeps your station connected. */
+    private var held = false
     private var shakeFeed: Feed? = null
     private var stationFeed: Feed? = null
     private var polling: Job? = null
     private var active = false
 
-    fun start() {
-        if (active) return
-        active = true
-        connectShake()
-        connectStation()
+    private fun poll() {
+        if (polling?.isActive == true) return
         polling = scope.launch {
             while (isActive) {
                 refreshQuakes()
                 delay(60_000)
             }
         }
+    }
+
+    /** The background service started: your Shake stays connected when the screen is left. */
+    fun hold() {
+        held = true
+        logbook.start()
+        if (shakeFeed == null) connectShake()
+        poll()
+    }
+
+    fun release() {
+        held = false
+        if (!active) disconnect()
+    }
+
+    private fun disconnect() {
+        polling?.cancel()
+        shakeFeed?.stop(); shakeFeed = null
+        shakeStatus.value = LinkStatus()
+        logbook.pause()
+    }
+
+    fun start() {
+        if (active) return
+        active = true
+        logbook.start()
+        if (shakeFeed == null) connectShake()
+        connectStation()
+        poll()
         if (stations.value.stations.isEmpty() && settings.value.home != null) loadStations()
         updateMonitor()
         updateWatch()
@@ -238,15 +304,14 @@ class Engine(private val context: Context) {
 
     fun stop() {
         active = false
-        polling?.cancel()
         watching?.cancel()
         monitorFeed?.stop(); monitorFeed = null
         monitorStatus = LinkStatus()
-        shakeFeed?.stop(); shakeFeed = null
         stationFeed?.stop(); stationFeed = null
-        shakeStatus.value = LinkStatus()
         stationStatus.value = LinkStatus()
+        sound.stop()
         updateWatch()
+        if (!held) disconnect()
     }
 
     fun change(transform: (Settings) -> Settings) {
@@ -258,6 +323,7 @@ class Engine(private val context: Context) {
         val shakeChanged = old.shakeMode != new.shakeMode || old.shakeHost != new.shakeHost ||
             old.shakePort != new.shakePort || old.udpPort != new.udpPort
         if (shakeChanged) {
+            logbook.stationChanged()
             shake = ChannelStore()
             if (new.station == null) { mutableStore.value = shake; channel.value = "" }
         }
@@ -266,8 +332,9 @@ class Engine(private val context: Context) {
             mutableStore.value = if (new.station == null) shake else network
             channel.value = ""
         }
+        if (old.detector != new.detector || old.recording != new.recording) logbook.configure()
+        if ((active || held) && (shakeChanged || new.drumHours > old.drumHours)) connectShake()
         if (active) {
-            if (shakeChanged || new.drumHours > old.drumHours) connectShake()
             if (old.station?.key != new.station?.key || new.drumHours > old.drumHours) connectStation()
         }
         if (old.alertsOn != new.alertsOn) {
@@ -388,6 +455,12 @@ class Engine(private val context: Context) {
             override fun data(network: String, station: String, location: String, channel: String,
                               start: Double, rate: Double, samples: IntArray) {
                 show.data(network, station, location, channel, start, rate, samples)
+                // a UDP datacast does not say which station it comes from
+                val named = station.isNotEmpty()
+                val nslc = "${if (named) network else "AM"}.${if (named) station else settings.value.udpStation}." +
+                    "${if (named) location else "00"}.$channel"
+                store.name(channel, nslc)
+                if (rate > 0 && samples.isNotEmpty()) logbook.add(Segment.of(nslc, start, rate, samples))
                 // your own vertical channel helps to place the source
                 val home = settings.value.home
                 if (home != null && channel.endsWith("HZ")) {
@@ -423,6 +496,7 @@ class Engine(private val context: Context) {
             try {
                 val list = withContext(Dispatchers.IO) { Usgs.parse(Http.get(Usgs.DAY_FEED)) }
                 quakes.value = QuakeState(list, System.currentTimeMillis())
+                logbook.catalogueUpdated(list)
                 val fresh = withContext(Dispatchers.IO) { Alerts.check(context, list, settings.value) }
                 fresh.firstOrNull()?.let { alert.value = it }
             } catch (e: kotlinx.coroutines.CancellationException) {

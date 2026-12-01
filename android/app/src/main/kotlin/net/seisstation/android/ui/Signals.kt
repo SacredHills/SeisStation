@@ -70,8 +70,9 @@ private class Wave(val envelope: Envelope, val offset: Float, val scale: Float, 
 
 @Composable
 fun WaveformPanel(engine: Engine, modifier: Modifier = Modifier) {
-    val settings by engine.settings.collectAsState()
-    val store by engine.store.collectAsState()
+    val settings = chartSettings(engine)
+    val replay = LocalReplay.current
+    val store = shownStore(engine)
     val channel = activeChannel(engine)
     var width by remember { mutableIntStateOf(0) }
     val wave by produceState<Wave?>(null, store, channel, width, settings.waveSeconds, settings.filterOn,
@@ -92,7 +93,8 @@ fun WaveformPanel(engine: Engine, modifier: Modifier = Modifier) {
 
     Column(modifier) {
         ChipRow {
-            listOf(30, 60, 120, 300, 600).forEach { s ->
+            // a replay shows the whole recording
+            if (replay == null) listOf(30, 60, 120, 300, 600).forEach { s ->
                 Chip(if (s < 60) "$s s" else "${s / 60} min", settings.waveSeconds == s) {
                     engine.change { it.copy(waveSeconds = s) }
                 }
@@ -167,9 +169,10 @@ fun StationTrace(engine: Engine, buffer: SampleBuffer?, spectrogram: Boolean, se
     val settings by engine.settings.collectAsState()
     var width by remember { mutableIntStateOf(0) }
     val drawn by produceState<Pair<Wave?, Picture?>>(null to null, buffer, spectrogram, sensitivity, width,
-        settings.filterOn, settings.filterLow, settings.filterHigh, settings.palette) {
+        settings.filterOn, settings.filterSpectrogram, settings.filterLow, settings.filterHigh, settings.palette) {
         val colors = paletteColors(settings.palette)
-        val shown = settings.copy(waveSeconds = WATCH_SECONDS)
+        val shown = settings.copy(waveSeconds = WATCH_SECONDS,
+            filterOn = settings.filterOn && (!spectrogram || settings.filterSpectrogram))
         var seen = -1L
         while (width > 0 && buffer != null) {
             if (buffer.version != seen) {
@@ -247,11 +250,12 @@ private fun picture(s: Spectrogram, sensitivity: Float, palette: IntArray): Pict
 
 @Composable
 fun SpectrogramPanel(engine: Engine, modifier: Modifier = Modifier) {
-    val settings by engine.settings.collectAsState()
-    val store by engine.store.collectAsState()
+    val settings = chartSettings(engine)
+    val store = shownStore(engine)
     val channel = activeChannel(engine)
     var width by remember { mutableIntStateOf(0) }
-    val image by produceState<Picture?>(null, store, channel, width, settings.waveSeconds, settings.filterOn,
+    val shown = settings.copy(filterOn = settings.filterOn && settings.filterSpectrogram)
+    val image by produceState<Picture?>(null, store, channel, width, settings.waveSeconds, shown.filterOn,
         settings.filterLow, settings.filterHigh, settings.sensitivityDb, settings.palette) {
         val colors = paletteColors(settings.palette)
         var seen = -1L
@@ -261,7 +265,7 @@ fun SpectrogramPanel(engine: Engine, modifier: Modifier = Modifier) {
             if (buffer != null && buffer.version != seen) {
                 seen = buffer.version
                 value = withContext(Dispatchers.Default) {
-                    latest(buffer, settings)?.let { w ->
+                    latest(buffer, shown)?.let { w ->
                         val columns = (width / 3).coerceIn(1, 400)
                         Spectrogram.compute(w, columns, 256)?.let { picture(it, settings.sensitivityDb, colors) }
                     }
@@ -293,4 +297,12 @@ fun SpectrogramPanel(engine: Engine, modifier: Modifier = Modifier) {
             }
         }
     }
+}
+
+/** The settings the charts draw with; a replay's time span is the length of its recording. */
+@Composable
+private fun chartSettings(engine: Engine): Settings {
+    val settings by engine.settings.collectAsState()
+    val replay = LocalReplay.current ?: return settings
+    return settings.copy(waveSeconds = kotlin.math.ceil(replay.length).toInt().coerceAtLeast(1))
 }

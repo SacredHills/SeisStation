@@ -68,9 +68,34 @@ closed.
 The settings follow the desktop program: speed, drum and paper size, paper advance, helical or stepped
 chart, direction, start position, channel, amplitude gain, pen zero, limit, auto-zero and damping, grid,
 trace thickness and colour, camera view, needle following, a second drum on the phone's Live screen (or
-hiding it on a tablet's dashboard) and calibration profiles. The desktop's playback speed is not there,
-because the app has no playback. Calibration, pen and grid settings apply to the 3D drum; the flat drum
+hiding it on a tablet's dashboard) and calibration profiles. Replay speed is chosen on
+the replay screen. Calibration, pen and grid settings apply to the 3D drum; the flat drum
 uses the channel, gain, filter, colour, thickness, line length and hours.
+
+## Events, recordings and audio
+
+The **Events** tab works on your own Shake, like the desktop program.
+
+- **Detections:** STA/LTA event detection (**Settings, Detection**). Each detection can be reviewed,
+  annotated, filtered, replayed, listened to, exported and deleted. It is not a confirmed earthquake and
+  has no magnitude. Traffic and footsteps can trigger it.
+- **USGS comparison:** each finished detection is compared with the USGS catalogue by predicted wave
+  arrival times (needs your home location). Matches are automatic and unconfirmed. **USGS information**
+  shows the earthquake's details, ShakeMap and felt reports.
+- **Recordings:** continuous hourly miniSEED, a recording around each detection (miniSEED and SAC) and
+  manual recording (**Settings, Recording**). Export as SAC, miniSEED or CSV, import SAC and miniSEED,
+  and read SAC headers.
+- **Replay:** waveform, spectrogram or drum, from 0.5 to 100 times real speed. Replay uses the flat drum.
+- **Audio:** recorded ground motion sped up until it can be heard, with pitch, gain, loop and sample rate
+  settings, and WAV export. It is not a microphone recording.
+
+Recordings are kept in the app's own folder (the Recordings page shows the path). **Uninstalling the app
+removes them**; export what you want to keep.
+
+By default data are detected and recorded only while the app is on screen. **Settings, Recording** can
+keep it going in the background, with a notification. This uses more battery, some devices still stop
+background apps unless the app is allowed to run unrestricted, and it does not start after a restart until
+the app is opened.
 
 ## Screens
 
@@ -78,7 +103,8 @@ On a tablet, **«** at the top of the side bar folds it away and **»** brings i
 you left it. **Follow** above the map (or the switch in **Settings, General**) turns following the newest
 earthquake off or on. Moving the map yourself also pauses following until you press **Latest** or
 **Follow**.
-**Settings, General** has the spectrogram colours, including **Rainbow**.
+**Settings, General** has the spectrogram colours, including **Rainbow**, and **Use the filter on the
+spectrogram**, which can be switched off to keep spectrograms unfiltered while the waveform is filtered.
 
 - **Full screen:** press **⛶** (side bar, station line or map corner). The tabs, station line and system
   bars go away; **✕** or the Back button brings them back.
@@ -93,13 +119,14 @@ earthquake off or on. Moving the map yourself also pauses following until you pr
 
 ## Limits
 
-- Data are collected only while the app is on screen. When opened, it asks the server for the hours the
+- Data are collected only while the app is on screen, unless background recording is on. When opened, it asks the server for the hours the
   drum shows; a UDP datacast has no history.
 - While the app is closed, alerts check about every 15 minutes and Android may delay that. This is not an
   early warning system.
 - Amplitudes are raw counts.
-- Not in this version (the desktop program has them): recording, export and audio.
-- Detection runs only while the app is on screen and sends no notification when it is closed.
+- Not in this version (the desktop program has them): searching the USGS catalogue by hand, an alert
+  history and alerts for your own detections.
+- Neither detection (of your Shake or of other stations) sends a notification of what it finds.
 - Some phones block connections between Wi-Fi devices ("guest" or "isolated" networks). The Shake cannot
   be reached there.
 
@@ -110,7 +137,8 @@ GitHub builds the app (`.github/workflows/android.yml`). With the Android SDK in
     gradle :core:test :app:assembleRelease
 
 `core/` is plain Kotlin: the data connections, miniSEED decoding, filtering, spectrogram, drum layout,
-wave detection and USGS and station parsing. Its tests compare against files made by ObsPy, SciPy and the desktop program
+wave detection, event detection, matching, recording,
+file formats, sonification and USGS and station parsing. Its tests compare against files made by ObsPy, SciPy and the desktop program
 (`tools/make_fixtures.py`). `tools/smoke_test.py` installs the APK on an emulator and checks the phone and
 tablet screens with live data.
 It is slow, so GitHub runs it only when started by hand or when a commit message contains `[emulator]`.

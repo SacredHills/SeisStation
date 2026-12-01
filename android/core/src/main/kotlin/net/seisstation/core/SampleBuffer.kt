@@ -37,29 +37,36 @@ class SampleBuffer(private val seconds: Double) {
         head = 0; tail = 0; rate = 0.0; ring = FloatArray(0); version++
     }
 
-    @Synchronized fun add(start: Double, sampleRate: Double, samples: IntArray) {
-        if (sampleRate <= 0 || samples.isEmpty() || !start.isFinite()) return
+    fun add(start: Double, sampleRate: Double, samples: IntArray) =
+        put(start, sampleRate, samples.size) { samples[it].toFloat() }
+
+    /** The same for values from a file, which need not be whole numbers. */
+    fun addValues(start: Double, sampleRate: Double, values: DoubleArray) =
+        put(start, sampleRate, values.size) { values[it].toFloat() }
+
+    @Synchronized private fun put(start: Double, sampleRate: Double, size: Int, value: (Int) -> Float) {
+        if (sampleRate <= 0 || size == 0 || !start.isFinite()) return
         if (rate <= 0 || abs(sampleRate - rate) > rate * 0.001) restart(start, sampleRate)
         var first = ((start - origin) * rate).roundToLong()
         if (first >= head + ring.size) {                // a jump longer than the buffer
             restart(start, sampleRate)
             first = 0
         }
-        val newHead = maxOf(head, first + samples.size)
+        val newHead = maxOf(head, first + size)
         val oldest = newHead - ring.size
-        if (first + samples.size <= oldest) return
+        if (first + size <= oldest) return
         if (head == tail) { head = first; tail = first }
         // blank whatever the new data skips over, so old values never show through
         var i = maxOf(head, newHead - ring.size)
         while (i < first) { ring[slot(i)] = Float.NaN; i++ }
         if (first < tail) {
-            var j = maxOf(first + samples.size, oldest)
+            var j = maxOf(first + size, oldest)
             while (j < tail) { ring[slot(j)] = Float.NaN; j++ }
             tail = maxOf(first, oldest)
         }
-        for (k in samples.indices) {
+        for (k in 0 until size) {
             val index = first + k
-            if (index >= oldest) ring[slot(index)] = samples[k].toFloat()
+            if (index >= oldest) ring[slot(index)] = value(k)
         }
         head = maxOf(newHead, head)
         tail = maxOf(tail, head - ring.size)
@@ -91,4 +98,21 @@ class SampleBuffer(private val seconds: Double) {
     companion object {
         const val MAX_SAMPLES = 4_000_000      // 16 MB
     }
+}
+
+/** The stretches of a buffer that hold data, between two times, as segments of one channel. */
+fun SampleBuffer.segments(nslc: String, from: Double, to: Double): List<Segment> {
+    val window = read(from, to)
+    val out = ArrayList<Segment>()
+    var i = 0
+    while (i < window.data.size) {
+        if (window.data[i].isNaN()) { i++; continue }
+        var j = i
+        while (j < window.data.size && !window.data[j].isNaN()) j++
+        val values = DoubleArray(j - i) { window.data[i + it].toDouble() }
+        val whole = values.all { it == Math.rint(it) && Math.abs(it) < Int.MAX_VALUE }
+        out.add(Segment(nslc, window.start + i / window.rate, window.rate, values, whole))
+        i = j
+    }
+    return out
 }

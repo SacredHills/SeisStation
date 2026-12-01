@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">SeisStation</string>
     <string name="channel_quakes">Earthquake alerts</string>
+    <string name="channel_recording">Background recording</string>
 </resources>
