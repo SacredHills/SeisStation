@@ -55,6 +55,10 @@ The header shows **Connected** when data are arriving. For SeedLink and failover
 
 ## The main screen
 
+**Earthquake updates.** USGS is checked every minute. **Settings → USGS → Update interval** accepts 15
+seconds to an hour. USGS renews its lists about once a minute, so a shorter interval only shortens the wait
+after a change.
+
 **Header.** The large yellow text is the latest earthquake from USGS, following the map's tab and filters.
 Below it are the connection state, the station on display, recording and alert state, and UTC time.
 **Station panel**, **Record** and **Connect** are at the top right. **☰** (or Ctrl+B) hides or shows the menu.

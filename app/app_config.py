@@ -150,7 +150,9 @@ SCHEMA: dict[str, tuple[str, tuple[Field, ...]]] = {
             "all_hour", "all_day", "all_week", "1.0_day", "2.5_day", "2.5_week", "4.5_day", "4.5_week",
             "significant_month"),
            help="Smallest magnitude and time span: all_day is every reported earthquake of the past day."),
-        _f("interval_seconds", "Update interval (s)", 60.0, lo=60, hi=3600),
+        _f("interval_seconds", "Update interval (s)", 60.0, lo=15, hi=3600,
+           help="USGS renews its lists about once a minute: checking more often only shortens the wait after a "
+                "change, and uses more data."),
         _f("timeout_seconds", "Request timeout (s)", 15.0, lo=3, hi=120),
     )),
     "detection": ("Earthquake Detection", (

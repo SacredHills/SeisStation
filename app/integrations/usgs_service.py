@@ -84,14 +84,16 @@ class UsgsService:
         return events, None
 
     def _run(self) -> None:
-        next_poll = 0.0
+        polled = float("-inf")
         while not self._stop.is_set():
-            if self.settings.get("usgs", "enabled") and time.monotonic() >= next_poll:
+            # the interval is read each time round, so a new one applies straight away
+            if (self.settings.get("usgs", "enabled")
+                    and time.monotonic() >= polled + self.settings.get("usgs", "interval_seconds")):
                 try:
                     self.update_feed()
                 except Exception:
                     log.exception("USGS update failed")
-                next_poll = time.monotonic() + self.settings.get("usgs", "interval_seconds")
+                polled = time.monotonic()
             try:
                 job = self._jobs.get(timeout=1.0)
             except queue.Empty:
@@ -102,7 +104,7 @@ class UsgsService:
             result, error = None, None
             try:
                 if kind == "feed":
-                    next_poll = 0.0
+                    polled = float("-inf")
                     if not self.settings.get("usgs", "enabled"):
                         self.update_feed()
                     continue

@@ -28,6 +28,7 @@ sonification, USGS catalogue, maps and tentative matching, settings, Windows and
 * Each station keeps its own spectrogram sensitivity, levels and palette, also used by the side panel.
 * Earthquake list: all magnitudes by default, checked every minute, with a Check now button; failed
   updates are now shown under the map.
+* The USGS update interval can be as short as 15 seconds, and a new interval applies straight away.
 * A selected earthquake can be unselected.
 * Full needle travel: strong shaking swings the drum's needle until the edges of the paper stop it. Switch it
   off under Mechanical Drum to use a maximum deflection instead.

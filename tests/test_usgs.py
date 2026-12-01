@@ -117,3 +117,38 @@ def test_a_cut_off_response_is_reported():
 
     with pytest.raises(UsgsError, match="cannot reach USGS"):
         UsgsClient(1, opener=opener).fetch_feed("all_day")
+
+
+def test_shorter_update_interval_applies_straight_away(repos, settings, monkeypatch):
+    import time as real
+
+    from app.integrations import usgs_service
+    now, polls = [1000.0], []
+
+    class Clock:
+        monotonic = staticmethod(lambda: now[0])
+        time = staticmethod(real.time)
+
+    monkeypatch.setattr(usgs_service, "time", Clock)
+    settings.set("usgs", interval_seconds=3600)
+    service = UsgsService(repos.usgs, settings, client(collection(feature())),
+                          lambda new, upd, feed: polls.append(now[0]))
+
+    def wait(count):
+        end = real.monotonic() + 5
+        while len(polls) < count and real.monotonic() < end:
+            real.sleep(0.05)
+        return len(polls)
+
+    service.start()
+    try:
+        assert wait(1) == 1
+        now[0] += 16
+        real.sleep(1.3)
+        assert len(polls) == 1                      # an hour has not passed
+        settings.set("usgs", interval_seconds=15)
+        assert wait(2) == 2
+    finally:
+        service.stop()
+    settings.set("usgs", interval_seconds=10)
+    assert settings.get("usgs", "interval_seconds") == 15      # held to the shortest allowed
