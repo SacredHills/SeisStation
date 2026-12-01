@@ -14,6 +14,8 @@ class MiniSeedRecord(
     val start: Double,
     val sampleRate: Double,
     val samples: IntArray,
+    /** The values of a record of decimals; [samples] is then empty. */
+    val decimals: DoubleArray? = null,
 ) {
     val key: String get() = "$network.$station.$location.$channel"
 }
@@ -71,6 +73,14 @@ object MiniSeed {
         if (dataStart !in 48 until length) throw MiniSeedError("data offset outside the record")
         val payload = ByteBuffer.wrap(data, offset + dataStart, length - dataStart).slice()
         payload.order(if (bigEndianData) ByteOrder.BIG_ENDIAN else ByteOrder.LITTLE_ENDIAN)
+        if (encoding == 4 || encoding == 5) {
+            val width = if (encoding == 4) 4 else 8
+            if (payload.limit() < count * width) throw MiniSeedError("record is shorter than its sample count")
+            val values = DoubleArray(count) {
+                if (encoding == 4) payload.getFloat(it * 4).toDouble() else payload.getDouble(it * 8)
+            }
+            return MiniSeedRecord(text(18, 2), text(8, 5), text(13, 2), text(15, 3), start, rate, IntArray(0), values)
+        }
         val samples = when (encoding) {
             1 -> {
                 if (payload.limit() < count * 2) throw MiniSeedError("record is shorter than its sample count")
@@ -85,6 +95,46 @@ object MiniSeed {
             else -> throw MiniSeedError("unsupported data encoding $encoding")
         }
         return MiniSeedRecord(text(18, 2), text(8, 5), text(13, 2), text(15, 3), start, rate, samples)
+    }
+
+    /** Every record of a whole file, joined where contiguous. */
+    fun read(bytes: ByteArray): List<Segment> {
+        val segments = ArrayList<Segment>()
+        var at = 0
+        while (at + 64 <= bytes.size) {
+            val length = recordLength(bytes, at)
+            if (at + length > bytes.size) break
+            val record = decode(bytes, at, length)
+            val values = record.decimals
+            if (record.sampleRate > 0) {
+                if (values != null) {
+                    segments.add(Segment(record.key, record.start, record.sampleRate, values, integer = false))
+                } else if (record.samples.isNotEmpty()) {
+                    segments.add(Segment.of(record.key, record.start, record.sampleRate, record.samples))
+                }
+            }
+            at += length
+        }
+        if (segments.isEmpty()) throw MiniSeedError("the file holds no samples")
+        return Segment.merge(segments)
+    }
+
+    /** The record length that blockette 1000 gives; 512 where a record does not say. */
+    private fun recordLength(bytes: ByteArray, offset: Int): Int {
+        val b = ByteBuffer.wrap(bytes, offset, bytes.size - offset).slice().order(ByteOrder.BIG_ENDIAN)
+        if (b.getShort(20).toInt() !in 1900..2200) b.order(ByteOrder.LITTLE_ENDIAN)
+        var blockette = u16(b, 46)
+        var visited = 0
+        while (blockette >= 48 && blockette + 7 <= b.limit() && visited++ < 32) {
+            if (u16(b, blockette) == 1000) {
+                val exponent = b.get(blockette + 6).toInt()
+                if (exponent in 7..16) return 1 shl exponent
+            }
+            val next = u16(b, blockette + 2)
+            if (next <= blockette) break
+            blockette = next
+        }
+        return 512
     }
 
     /** Text carried by an ASCII record, as used by SeedLink INFO replies. */

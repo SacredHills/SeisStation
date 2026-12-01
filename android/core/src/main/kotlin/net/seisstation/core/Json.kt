@@ -105,3 +105,53 @@ object Json {
         }
     }
 }
+
+/** Writes what [Json.parse] reads: maps, lists, text, numbers, true, false and null. */
+object JsonWriter {
+    fun write(value: Any?): String = StringBuilder().also { append(it, value, 0) }.toString()
+
+    private fun append(out: StringBuilder, value: Any?, depth: Int) {
+        when (value) {
+            null -> out.append("null")
+            is Boolean -> out.append(value)
+            is Int, is Long -> out.append(value)
+            is Number -> {
+                val d = value.toDouble()
+                if (!d.isFinite()) out.append("null") else out.append(d)
+            }
+            is Map<*, *> -> container(out, depth, '{', '}', value.entries.toList()) {
+                text(out, it.key.toString()); out.append(": "); append(out, it.value, depth + 1)
+            }
+            is Collection<*> -> container(out, depth, '[', ']', value.toList()) { append(out, it, depth + 1) }
+            else -> text(out, value.toString())
+        }
+    }
+
+    private fun <T> container(out: StringBuilder, depth: Int, open: Char, close: Char, items: List<T>,
+                              item: (T) -> Unit) {
+        out.append(open)
+        items.forEachIndexed { i, it ->
+            if (i > 0) out.append(',')
+            out.append('\n').append(" ".repeat(depth + 1))
+            item(it)
+        }
+        if (items.isNotEmpty()) out.append('\n').append(" ".repeat(depth))
+        out.append(close)
+    }
+
+    private fun text(out: StringBuilder, s: String) {
+        out.append('"')
+        for (c in s) {
+            when {
+                c == '"' -> out.append("\\\"")
+                c == '\\' -> out.append("\\\\")
+                c == '\n' -> out.append("\\n")
+                c == '\r' -> out.append("\\r")
+                c == '\t' -> out.append("\\t")
+                c < ' ' -> out.append("\\u%04x".format(c.code))
+                else -> out.append(c)
+            }
+        }
+        out.append('"')
+    }
+}
