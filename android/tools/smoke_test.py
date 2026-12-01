@@ -200,6 +200,8 @@ def main(apk):
         adb("shell", "settings", "put", "global", scale, "0")
     # a freshly booted emulator is slow enough for its own launcher to be reported as not responding
     adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
+    # Android's one-off "you are in full screen" notice would hide the app from the screen reader
+    adb("shell", "settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
     time.sleep(30)
     adb("shell", "am", "broadcast", "-a", "android.intent.action.CLOSE_SYSTEM_DIALOGS", check=False)
     adb("install", "-r", apk)
@@ -418,6 +420,12 @@ def main(apk):
 
     print("full screen")
     tap_description("Full screen")
+    time.sleep(3)
+    alive()
+    # that notice again, in case the setting above did not take
+    for text, centre in nodes():
+        if text.lower() == "got it":
+            tap(centre)
     big = area("3D drum")
     absent("Dashboard", "Settings")
     print(f"  drum {drum}, then {big}")
