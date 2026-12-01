@@ -51,6 +51,8 @@ data class Settings(
     val showWaves: Boolean = true,
     val drum3d: Boolean = false,
     val drumFollow: Boolean = false,
+    /** The 3D drum shown on its side, so that the trace runs left to right. */
+    val drumRotated: Boolean = false,
     /** Camera view of the 3D drum (the name of a DrumView). */
     val drumView: String = "ANGLE",
     /** A second drum on the phone's Live screen, with its own view. */
@@ -58,6 +60,7 @@ data class Settings(
     val drumOnDashboard: Boolean = true,
     val panelView: String = "FRONT",
     val panelFollow: Boolean = false,
+    val panelRotated: Boolean = false,
     val drum: DrumConfig = DrumConfig(),
     val calibrations: List<Calibration> = Calibration.BUILT_IN,
     val calibrationName: String = Calibration.AUTOMATIC_NAME,
@@ -126,11 +129,13 @@ data class Settings(
             putBoolean("showWaves", showWaves)
             putBoolean("drum3d", drum3d)
             putBoolean("drumFollow", drumFollow)
+            putBoolean("drumRotated", drumRotated)
             putString("drumView", drumView)
             putBoolean("drumOnLive", drumOnLive)
             putBoolean("drumOnDashboard", drumOnDashboard)
             putString("panelView", panelView)
             putBoolean("panelFollow", panelFollow)
+            putBoolean("panelRotated", panelRotated)
             putString("drumConfig", DrumStorage.write(drum))
             putString("calibrations", DrumStorage.write(calibrations))
             putString("calibrationName", calibrationName)
@@ -214,11 +219,13 @@ data class Settings(
                 showWaves = p.getBoolean("showWaves", d.showWaves),
                 drum3d = p.getBoolean("drum3d", d.drum3d),
                 drumFollow = p.getBoolean("drumFollow", d.drumFollow),
+                drumRotated = p.getBoolean("drumRotated", d.drumRotated),
                 drumView = p.getString("drumView", d.drumView) ?: d.drumView,
                 drumOnLive = p.getBoolean("drumOnLive", d.drumOnLive),
                 drumOnDashboard = p.getBoolean("drumOnDashboard", d.drumOnDashboard),
                 panelView = p.getString("panelView", d.panelView) ?: d.panelView,
                 panelFollow = p.getBoolean("panelFollow", d.panelFollow),
+                panelRotated = p.getBoolean("panelRotated", d.panelRotated),
                 // speed and direction were saved separately by the earlier version
                 drum = DrumStorage.readConfig(p.getString("drumConfig", null), d.drum.copy(
                     secondsPerTurn = p.getInt("drumPeriod", 60).toDouble(),

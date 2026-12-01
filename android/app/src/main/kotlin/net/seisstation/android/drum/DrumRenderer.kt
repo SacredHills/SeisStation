@@ -18,7 +18,12 @@ class DrumInput(
     val update: () -> TapeUpdate,
     val frontDown: Boolean,
     val follow: Boolean,
-)
+    /** The picture turned a quarter turn, so that the trace runs left to right. */
+    val rotated: Boolean = false,
+) {
+    /** Degrees the picture is turned anticlockwise; later trace then lies to the right. */
+    val roll: Float get() = if (!rotated) 0f else if (frontDown) -90f else 90f
+}
 
 /** Draws the drum, its supports and the pen with OpenGL ES 2. */
 class DrumRenderer : GLSurfaceView.Renderer {
@@ -62,9 +67,17 @@ class DrumRenderer : GLSurfaceView.Renderer {
         synchronized(camera) { 2 * camera.distance * fit(camera) * tan(Math.toRadians(FOV / 2.0)).toFloat() / height }
 
     /** Larger drums and narrow screens need the viewer further back so that everything fits. */
-    private fun fit(camera: Camera): Float =
-        if (camera.view == DrumView.NEEDLE) 1f
-        else maxOf(drumWidth / 300f, radius / 95.5f) * maxOf(1f, 1.15f / (width.toFloat() / height))
+    private fun fit(camera: Camera): Float {
+        if (camera.view == DrumView.NEEDLE) return 1f
+        val aspect = width.toFloat() / height
+        if (input?.rotated == true) {
+            // the axle stands upright: the millimetres needed from top to bottom, then the distance for them
+            val needed = maxOf(drumWidth + 120, (2 * radius + 150) / aspect)
+            val distance = needed / (2 * tan(Math.toRadians(FOV / 2.0)).toFloat()) + radius
+            return distance / DrumView.FRONT.distance
+        }
+        return maxOf(drumWidth / 300f, radius / 95.5f) * maxOf(1f, 1.15f / aspect)
+    }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         program = link(VERTEX, FRAGMENT)
@@ -134,6 +147,7 @@ class DrumRenderer : GLSurfaceView.Renderer {
             val distance = camera.distance * fit(camera)
             Matrix.perspectiveM(projection, 0, FOV, width.toFloat() / height, 5f, 40000f)
             Matrix.translateM(viewing, 0, camera.panX, camera.panY, -distance)
+            if (now.roll != 0f) Matrix.rotateM(viewing, 0, now.roll, 0f, 0f, 1f)
             Matrix.rotateM(viewing, 0, -camera.pitch, 1f, 0f, 0f)
             Matrix.rotateM(viewing, 0, -camera.yaw, 0f, 1f, 0f)
             // the close view looks at the paper under the needle, not at the axle

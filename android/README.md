@@ -97,6 +97,10 @@ keep it going in the background, with a notification. This uses more battery, so
 background apps unless the app is allowed to run unrestricted, and it does not start after a restart until
 the app is opened.
 
+**Rotate drum** (bottom corner of the 3D drum) turns it a quarter turn, so that the trace runs left to
+right. With the drum turning up, newer lines are added above older ones; set it to turn down to add them
+below. The flat drum already runs left to right.
+
 ## Screens
 
 On a tablet, **«** at the top of the side bar folds it away and **»** brings it back. The map stays where

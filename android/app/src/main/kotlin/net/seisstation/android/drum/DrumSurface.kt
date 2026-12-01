@@ -99,8 +99,16 @@ class DrumSurface(context: Context) : GLSurfaceView(context) {
         y /= count
         val camera = drum.input?.camera
         if (camera != null && event.actionMasked == MotionEvent.ACTION_MOVE && count == fingers) {
-            val dx = x - lastX
-            val dy = y - lastY
+            var dx = x - lastX
+            var dy = y - lastY
+            val roll = drum.input?.roll ?: 0f
+            if (count == 1 && roll != 0f) {
+                // turned view: give the movement in the drum's own directions
+                val turn = if (roll > 0) 1f else -1f
+                val across = dx
+                dx = -turn * dy
+                dy = turn * across
+            }
             if (count == 1) synchronized(camera) {
                 camera.yaw -= dx / density * 0.35f
                 camera.pitch = (camera.pitch - dy / density * 0.35f).coerceIn(-89f, 89f)

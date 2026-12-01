@@ -275,7 +275,8 @@ fun DrumSettings(engine: Engine, modifier: Modifier = Modifier) {
             engine.panelCamera.show(DrumView.FRONT)
             engine.change {
                 it.copy(drum = DrumConfig(), drumGain = 1f, rowMinutes = 15, drumHours = 3, drumView = "ANGLE",
-                    drumFollow = false, panelView = "FRONT", panelFollow = false,
+                    drumFollow = false, drumRotated = false, panelView = "FRONT", panelFollow = false,
+                    panelRotated = false,
                     calibrationName = Calibration.AUTOMATIC_NAME)
             }
         }) { Text("Restore drum defaults") }
