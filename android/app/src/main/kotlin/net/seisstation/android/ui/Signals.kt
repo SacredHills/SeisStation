@@ -147,7 +147,7 @@ private fun wave(w: Window, seconds: Int, width: Int): Wave {
     val offset = mean(w.data)
     val total = (seconds * w.rate + 0.5).toInt()
     return Wave(Envelope.of(w.data, 0, total, minOf(width, total), offset), offset,
-        maxOf(amplitude(w.data, offset, 0.999) * 1.2f, 1f), w.end)
+        maxOf(amplitude(w.data, offset, 1.0) * 1.1f, 1f), w.end)
 }
 
 private fun DrawScope.drawSpectrogram(p: Picture?, measurer: TextMeasurer, label: TextStyle) {
