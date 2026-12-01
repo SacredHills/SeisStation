@@ -269,7 +269,9 @@ class DrumTape(
         }
         val rest = geometry.axialMm(t)
         val still = rest + config.zeroAdjustMm
-        return TapeUpdate(t, clear, strokes, if (pen != null) rest + pen else still, still, pen != null)
+        // the pen cannot leave the paper
+        val tip = (if (pen != null) rest + pen else still).coerceIn(0.0, config.widthMm)
+        return TapeUpdate(t, clear, strokes, tip, still, pen != null)
     }
 
     /**

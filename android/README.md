@@ -87,6 +87,8 @@ earthquake off or on. Moving the map yourself also pauses following until you pr
 - **Watch** (tablet side bar): add up to 10 stations and see each one's last 2 minutes as a waveform or a
   spectrogram, with its own sensitivity. A card gets an orange frame when motion is detected. These stations
   stream only while the tab is open.
+- **Full needle travel** (on by default): strong shaking swings the needle until the paper's edges stop it,
+  on both drums. Switch it off in **Settings, Drum** to use a maximum instead.
 - **Grid opacity:** **Settings, Drum** fades the ruled lines of both drums; the lettering stays.
 
 ## Limits
@@ -111,6 +113,7 @@ GitHub builds the app (`.github/workflows/android.yml`). With the Android SDK in
 wave detection and USGS and station parsing. Its tests compare against files made by ObsPy, SciPy and the desktop program
 (`tools/make_fixtures.py`). `tools/smoke_test.py` installs the APK on an emulator and checks the phone and
 tablet screens with live data.
+It is slow, so GitHub runs it only when started by hand or when a commit message contains `[emulator]`.
 
 Data: U.S. Geological Survey, EarthScope. Maps: Natural Earth. Faults: GEM Global Active Faults
 (CC BY-SA 4.0).

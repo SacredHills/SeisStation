@@ -97,6 +97,7 @@ private fun FlatDrum(engine: Engine, modifier: Modifier) {
             return@Canvas
         }
         val rowHeight = size.height / rows
+        val most = if (settings.drum.fullTravel) rows.toFloat() else 2f
         val last = current.rows.last().start
         // the newest row sits at the bottom; earlier rows keep their places above it
         for (i in 0 until rows) {
@@ -123,9 +124,11 @@ private fun FlatDrum(engine: Engine, modifier: Modifier) {
                 if (low.isNaN()) { pen = false; continue }
                 val high = row.envelope.high[c]
                 val x = margin + (c + 0.5f) * (size.width - margin) / columns
-                // very large motion is clipped so it cannot cover the whole page
-                val a = middle - (low / current.fullScale).coerceIn(-2f, 2f) * rowHeight
-                val b = middle - (high / current.fullScale).coerceIn(-2f, 2f) * rowHeight
+                // with full travel only the page's edges stop the pen; otherwise two lines do
+                val a = (middle - (low / current.fullScale).coerceIn(-most, most) * rowHeight)
+                    .coerceIn(0f, size.height)
+                val b = (middle - (high / current.fullScale).coerceIn(-most, most) * rowHeight)
+                    .coerceIn(0f, size.height)
                 if (pen) path.lineTo(x, a) else path.moveTo(x, a)
                 path.lineTo(x, b)
                 pen = true

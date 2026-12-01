@@ -206,7 +206,7 @@ class DetectionTest {
         val signal = lines("signal.txt").map { it.trim().toFloat() }.toFloatArray()
         val values = FloatArray(signal.size) { signal[it] - 5000f }
         Deflection.autoZero(values, 100.0, 10.0)
-        val config = DrumConfig(zeroAdjustMm = 1.5, maxDeflectionMm = 4.0)
+        val config = DrumConfig(zeroAdjustMm = 1.5, maxDeflectionMm = 4.0, fullTravel = false)
         val got = Deflection.toMillimetres(values, 100.0, 0.004 * 1.5 * 0.8 * 1.2, config)
         val expected = lines("deflection.txt").map { it.trim().toDouble() }
         for (i in expected.indices) assertEquals("sample $i", expected[i], got[i].toDouble(), 0.01)

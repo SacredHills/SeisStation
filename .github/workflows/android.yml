@@ -73,7 +73,9 @@ jobs:
         run: gradle --no-daemon :core:test --tests net.seisstation.core.LiveTest --rerun
 
   emulator:
-    # installs the APK on an emulated phone and tablet and checks the screens with real data
+    # installs the APK on an emulated phone and tablet and checks the screens with real data.
+    # Slow, so only on request: a commit message containing [emulator], or a run started by hand
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[emulator]')
     needs: build
     runs-on: ubuntu-latest
     steps:

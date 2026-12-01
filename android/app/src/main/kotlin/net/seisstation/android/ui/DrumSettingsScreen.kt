@@ -137,6 +137,10 @@ fun DrumSettings(engine: Engine, modifier: Modifier = Modifier) {
             Entry("Trace thickness (px)", 0.5, 8.0, { it.tracePx }, { c, v -> c.copy(tracePx = v) }),
         ), "Save thickness") { new -> drum { new } }
 
+        Toggle("Full needle travel: only the paper's edges stop it", d.fullTravel) { on ->
+            drum { it.copy(fullTravel = on) }
+        }
+
         Heading("Grid (both drums)")
         var opacity by remember(d.gridOpacity) { mutableStateOf(d.gridOpacity.toFloat()) }
         Text("Grid opacity %.0f%%".format(opacity * 100), color = Muted, fontSize = 13.sp)
@@ -244,7 +248,7 @@ fun DrumSettings(engine: Engine, modifier: Modifier = Modifier) {
         Numbers(d, listOf(
             Entry("Needle zero adjustment (mm)", -50.0, 50.0, { it.zeroAdjustMm },
                 { c, v -> c.copy(zeroAdjustMm = v) }),
-            Entry("Maximum pen deflection (mm)", 0.5, 200.0, { it.maxDeflectionMm },
+            Entry("Maximum pen deflection (mm, if full travel is off)", 0.5, 200.0, { it.maxDeflectionMm },
                 { c, v -> c.copy(maxDeflectionMm = v) }),
             Entry("Auto-zero window (s, 0 = off)", 0.0, 120.0, { it.autoZeroSeconds },
                 { c, v -> c.copy(autoZeroSeconds = v) }),

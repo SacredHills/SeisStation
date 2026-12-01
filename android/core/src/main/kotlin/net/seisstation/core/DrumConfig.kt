@@ -36,6 +36,8 @@ data class DrumConfig(
     val traceColor: Int = 0,
     /** How strongly the ruled grid shows, from 0 (hidden) to 1; the lettering is not affected. */
     val gridOpacity: Double = 1.0,
+    /** Only the edges of the paper stop the pen; otherwise [maxDeflectionMm] does. */
+    val fullTravel: Boolean = true,
 ) {
     /** The same settings with every value inside the range the desktop program accepts. */
     fun limited(): DrumConfig {
@@ -163,7 +165,8 @@ object Deflection {
     fun toMillimetres(values: FloatArray, rate: Double, mmPerCount: Double, config: DrumConfig): FloatArray {
         val scaled = FloatArray(values.size) { (values[it] * mmPerCount).toFloat() }
         val kernel = penKernel(rate, config.penFrequency, config.damping)
-        val limit = config.maxDeflectionMm
+        // with full travel no sample needs to go further than the paper is wide; the edges stop it
+        val limit = if (config.fullTravel) config.widthMm else config.maxDeflectionMm
         val result = FloatArray(values.size) { Float.NaN }
         var first = 0                                    // start of the current run without gaps
         for (i in scaled.indices) {
