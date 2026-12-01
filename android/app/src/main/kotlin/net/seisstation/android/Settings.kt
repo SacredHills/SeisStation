@@ -6,6 +6,7 @@ import net.seisstation.core.Calibration
 import net.seisstation.core.DrumConfig
 import net.seisstation.core.Home
 import net.seisstation.core.RemoteStation
+import net.seisstation.core.StationWatch
 
 enum class ShakeMode(val label: String) { OFF("Off"), SEEDLINK("SeedLink"), UDP("UDP datacast") }
 
@@ -60,6 +61,10 @@ data class Settings(
     val railCollapsed: Boolean = false,
     /** Where the dividers were dragged to: the first part's share of the room. */
     val splits: Map<String, Float> = emptyMap(),
+    /** Stations on the Watch tab, which of them show a spectrogram, and each one's sensitivity. */
+    val watched: List<RemoteStation> = emptyList(),
+    val watchSpectra: Set<String> = emptySet(),
+    val watchSensitivity: Map<String, Float> = emptyMap(),
     /** The station shown on the main views; null for your own Shake. */
     val station: RemoteStation? = null,
 ) {
@@ -115,14 +120,32 @@ data class Settings(
             putString("palette", palette)
             putBoolean("railCollapsed", railCollapsed)
             putString("splits", splits.entries.joinToString(";") { "${it.key}=${it.value}" })
-            putString("station", station?.let {
-                listOf(it.network, it.code, it.location, it.channel, it.latitude, it.longitude, it.distanceKm)
-                    .joinToString("|")
-            })
+            putString("watched", watched.joinToString("\n") { write(it) })
+            putString("watchSpectra", watchSpectra.joinToString(";"))
+            putString("watchSensitivity", watchSensitivity.entries.joinToString(";") { "${it.key}=${it.value}" })
+            putString("station", station?.let { write(it) })
         }.apply()
     }
 
     companion object {
+        private fun write(s: RemoteStation): String =
+            listOf(s.network, s.code, s.location, s.channel, s.latitude, s.longitude, s.distanceKm)
+                .joinToString("|")
+
+        private fun readStation(text: String): RemoteStation? {
+            val it = text.split('|').takeIf { parts -> parts.size == 7 } ?: return null
+            val a = it[4].toDoubleOrNull()
+            val b = it[5].toDoubleOrNull()
+            return if (a == null || b == null) null
+            else RemoteStation(it[0], it[1], it[2], it[3], a, b, it[6].toDoubleOrNull() ?: 0.0)
+        }
+
+        /** Numbers saved by name. */
+        private fun readNumbers(text: String?): Map<String, Float> = text.orEmpty().split(";").mapNotNull { entry ->
+            val value = entry.substringAfter("=", "").toFloatOrNull()
+            if (value == null) null else entry.substringBefore("=") to value
+        }.toMap()
+
         private fun prefs(context: Context): SharedPreferences =
             context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
@@ -132,12 +155,7 @@ data class Settings(
             fun number(key: String, fallback: Double) = p.getString(key, null)?.toDoubleOrNull() ?: fallback
             val lat = p.getString("homeLat", null)?.toDoubleOrNull()
             val lon = p.getString("homeLon", null)?.toDoubleOrNull()
-            val station = p.getString("station", null)?.split('|')?.takeIf { it.size == 7 }?.let {
-                val a = it[4].toDoubleOrNull()
-                val b = it[5].toDoubleOrNull()
-                if (a == null || b == null) null
-                else RemoteStation(it[0], it[1], it[2], it[3], a, b, it[6].toDoubleOrNull() ?: 0.0)
-            }
+            val station = p.getString("station", null)?.let { readStation(it) }
             return Settings(
                 shakeMode = ShakeMode.entries.firstOrNull { it.name == p.getString("shakeMode", null) } ?: d.shakeMode,
                 shakeHost = p.getString("shakeHost", d.shakeHost) ?: d.shakeHost,
@@ -185,10 +203,11 @@ data class Settings(
                 shakeModel = p.getString("shakeModel", d.shakeModel) ?: d.shakeModel,
                 palette = p.getString("palette", d.palette) ?: d.palette,
                 railCollapsed = p.getBoolean("railCollapsed", d.railCollapsed),
-                splits = p.getString("splits", "").orEmpty().split(";").mapNotNull { entry ->
-                    val value = entry.substringAfter("=", "").toFloatOrNull()
-                    if (value == null) null else entry.substringBefore("=") to value
-                }.toMap(),
+                splits = readNumbers(p.getString("splits", "")),
+                watched = p.getString("watched", "").orEmpty().split("\n").mapNotNull { readStation(it) }
+                    .distinctBy { it.key }.take(StationWatch.MOST),
+                watchSpectra = p.getString("watchSpectra", "").orEmpty().split(";").filter { it.isNotEmpty() }.toSet(),
+                watchSensitivity = readNumbers(p.getString("watchSensitivity", "")),
                 station = station,
             )
         }

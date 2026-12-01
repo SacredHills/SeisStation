@@ -57,6 +57,7 @@ private enum class Tab(val label: String, val icon: Int) {
     DRUM("Drum", R.drawable.ic_drum),
     QUAKES("Quakes", R.drawable.ic_quakes),
     MAP("Map", R.drawable.ic_quakes),
+    WATCH("Watch", R.drawable.ic_live),
     STATIONS("Stations", R.drawable.ic_stations),
     SETTINGS("Settings", R.drawable.ic_settings),
 }
@@ -66,7 +67,7 @@ private enum class Tab(val label: String, val icon: Int) {
 fun AppRoot(engine: Engine) {
     SeisTheme {
         val tablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
-        val tabs = if (tablet) listOf(Tab.DASHBOARD, Tab.DRUM, Tab.MAP, Tab.STATIONS, Tab.SETTINGS)
+        val tabs = if (tablet) listOf(Tab.DASHBOARD, Tab.DRUM, Tab.MAP, Tab.WATCH, Tab.STATIONS, Tab.SETTINGS)
         else listOf(Tab.LIVE, Tab.DRUM, Tab.QUAKES, Tab.STATIONS, Tab.SETTINGS)
         var chosen by rememberSaveable { mutableStateOf(tabs.first()) }
         val tab = if (chosen in tabs) chosen else tabs.first()
@@ -154,6 +155,7 @@ fun AppRoot(engine: Engine) {
                                 LatestQuake(engine)
                                 MapPanel(engine, { chosen = home }, Modifier.fillMaxWidth().weight(1f))
                             }
+                            Tab.WATCH -> WatchScreen(engine, shown, screen)
                             Tab.STATIONS -> StationsScreen(engine, shown, screen)
                             Tab.SETTINGS -> SettingsScreen(engine, screen)
                         }

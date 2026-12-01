@@ -33,6 +33,7 @@ import net.seisstation.core.RemoteStation
 import net.seisstation.core.SampleBuffer
 import net.seisstation.core.SeedLinkFeed
 import net.seisstation.core.Stations
+import net.seisstation.core.StationWatch
 import net.seisstation.core.Usgs
 import java.util.concurrent.ConcurrentHashMap
 
@@ -110,6 +111,9 @@ class ChannelStore {
     }
 }
 
+/** Seconds of earlier data asked for when the Watch tab opens: its charts and the detector's warm up. */
+private const val WATCH_HISTORY = 150.0
+
 /** Holds the connections and data. Connections run only while the app is on screen. */
 class Engine(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -156,6 +160,49 @@ class Engine(private val context: Context) {
     /** A possible earthquake just found, for the banner. */
     val possible = MutableStateFlow<Estimate?>(null)
 
+    /** The data of the stations on the Watch tab, while it is open. */
+    val watch = MutableStateFlow<StationWatch?>(null)
+    val watchStatus = MutableStateFlow(LinkStatus())
+    private var watchFeed: Feed? = null
+    private var watchSetup = ""
+    private var watchShown = false
+
+    fun showWatch(shown: Boolean) {
+        watchShown = shown
+        updateWatch()
+    }
+
+    /** Streams the watched stations only while they are on screen. */
+    private fun updateWatch() {
+        val s = settings.value
+        val list = if (active && watchShown) s.watched else emptyList()
+        val setup = if (list.isEmpty()) "" else "${s.detectRatio} " + list.joinToString { it.key + it.channel }
+        if (setup == watchSetup) return
+        watchSetup = setup
+        watchFeed?.stop(); watchFeed = null
+        watchStatus.value = LinkStatus()
+        if (list.isEmpty()) {
+            watch.value = null
+            return
+        }
+        val data = StationWatch(list, s.detectRatio)
+        watch.value = data
+        lateinit var feed: Feed
+        val listener = object : FeedListener {
+            override fun data(network: String, station: String, location: String, channel: String,
+                              start: Double, rate: Double, samples: IntArray) {
+                data.add("$network.$station", channel, start, rate, samples)
+            }
+
+            override fun state(state: LinkState, message: String) {
+                if (watchFeed === feed) watchStatus.value = LinkStatus(state, message)
+            }
+        }
+        feed = SeedLinkFeed(Stations.SERVER, Stations.PORT, list.map { it.request }, listener, WATCH_HISTORY)
+        watchFeed = feed
+        feed.start()
+    }
+
     @Volatile private var monitor: WaveMonitor? = null
     private var monitorSetup = ""
     private var monitorFeed: Feed? = null
@@ -180,6 +227,7 @@ class Engine(private val context: Context) {
         }
         if (stations.value.stations.isEmpty() && settings.value.home != null) loadStations()
         updateMonitor()
+        updateWatch()
         watching = scope.launch {
             while (isActive) {
                 watch()
@@ -198,6 +246,7 @@ class Engine(private val context: Context) {
         stationFeed?.stop(); stationFeed = null
         shakeStatus.value = LinkStatus()
         stationStatus.value = LinkStatus()
+        updateWatch()
     }
 
     fun change(transform: (Settings) -> Settings) {
@@ -230,6 +279,7 @@ class Engine(private val context: Context) {
             if (active && new.home != null) loadStations()
         }
         updateMonitor()
+        updateWatch()
     }
 
     /** Starts, replaces or ends the watch on nearby stations to match the settings and station list. */

@@ -27,7 +27,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -81,13 +83,7 @@ fun WaveformPanel(engine: Engine, modifier: Modifier = Modifier) {
             if (buffer != null && buffer.version != seen) {
                 seen = buffer.version
                 value = withContext(Dispatchers.Default) {
-                    latest(buffer, settings)?.let { w ->
-                        val offset = mean(w.data)
-                        val total = (settings.waveSeconds * w.rate + 0.5).toInt()
-                        val columns = minOf(width, total)
-                        Wave(Envelope.of(w.data, 0, total, columns, offset), offset,
-                            maxOf(amplitude(w.data, offset, 0.999) * 1.2f, 1f), w.end)
-                    }
+                    latest(buffer, settings)?.let { wave(it, settings.waveSeconds, width) }
                 }
             }
             delay(200)
@@ -114,33 +110,96 @@ fun WaveformPanel(engine: Engine, modifier: Modifier = Modifier) {
             if (size.width < 60 || size.height < 40) return@Canvas
             for (i in 1..3) drawLine(Grid, Offset(0f, size.height * i / 4), Offset(size.width, size.height * i / 4))
             for (i in 1..5) drawLine(Grid, Offset(size.width * i / 6, 0f), Offset(size.width * i / 6, size.height))
-            val w = wave
-            if (w == null) {
-                drawText(measurer, "Waiting for data", Offset(12f, size.height / 2 - 20f), label)
-                return@Canvas
-            }
-            val columns = w.envelope.low.size
-            val path = Path()
-            var pen = false
-            val middle = size.height / 2
-            for (c in 0 until columns) {
-                val low = w.envelope.low[c]
-                if (low.isNaN()) { pen = false; continue }
-                val high = w.envelope.high[c]
-                val x = (c + 0.5f) * size.width / columns
-                val a = middle - low / w.scale * middle
-                val b = middle - high / w.scale * middle
-                if (pen) path.lineTo(x, a) else path.moveTo(x, a)
-                if (b != a) path.lineTo(x, b)
-                pen = true
-            }
-            drawPath(path, Accent, style = Stroke(width = 1.dp.toPx(), join = StrokeJoin.Round))
-            drawText(measurer, "±%,.0f counts".format(w.scale), Offset(6f, 4f), label)
-            val end = measurer.measure(timeOfDay(w.end), label)
-            drawText(end, topLeft = Offset(size.width - end.size.width - 6f, size.height - end.size.height - 2f))
+            drawWave(wave, measurer, label)
         }
     }
 }
+
+private fun DrawScope.drawWave(w: Wave?, measurer: TextMeasurer, label: TextStyle) {
+    if (w == null) {
+        drawText(measurer, "Waiting for data", Offset(12f, size.height / 2 - 20f), label)
+        return
+    }
+    val columns = w.envelope.low.size
+    val path = Path()
+    var pen = false
+    val middle = size.height / 2
+    for (c in 0 until columns) {
+        val low = w.envelope.low[c]
+        if (low.isNaN()) { pen = false; continue }
+        val high = w.envelope.high[c]
+        val x = (c + 0.5f) * size.width / columns
+        val a = middle - low / w.scale * middle
+        val b = middle - high / w.scale * middle
+        if (pen) path.lineTo(x, a) else path.moveTo(x, a)
+        if (b != a) path.lineTo(x, b)
+        pen = true
+    }
+    drawPath(path, Accent, style = Stroke(width = 1.dp.toPx(), join = StrokeJoin.Round))
+    drawText(measurer, "±%,.0f counts".format(w.scale), Offset(6f, 4f), label)
+    val end = measurer.measure(timeOfDay(w.end), label)
+    drawText(end, topLeft = Offset(size.width - end.size.width - 6f, size.height - end.size.height - 2f))
+}
+
+private fun wave(w: Window, seconds: Int, width: Int): Wave {
+    val offset = mean(w.data)
+    val total = (seconds * w.rate + 0.5).toInt()
+    return Wave(Envelope.of(w.data, 0, total, minOf(width, total), offset), offset,
+        maxOf(amplitude(w.data, offset, 0.999) * 1.2f, 1f), w.end)
+}
+
+private fun DrawScope.drawSpectrogram(p: Picture?, measurer: TextMeasurer, label: TextStyle) {
+    if (p == null) {
+        drawText(measurer, "Waiting for data", Offset(12f, size.height / 2 - 20f), label)
+        return
+    }
+    drawImage(p.image, dstSize = IntSize(size.width.toInt(), size.height.toInt()),
+        filterQuality = FilterQuality.Low)
+    drawText(measurer, "%.0f Hz".format(p.maxFrequency), Offset(6f, 4f), label)
+    val zero = measurer.measure("0 Hz", label)
+    drawText(zero, topLeft = Offset(6f, size.height - zero.size.height - 2f))
+}
+
+/** The last two minutes of one watched station, as a waveform or a spectrogram. */
+@Composable
+fun StationTrace(engine: Engine, buffer: SampleBuffer?, spectrogram: Boolean, sensitivity: Float,
+                 modifier: Modifier = Modifier) {
+    val settings by engine.settings.collectAsState()
+    var width by remember { mutableIntStateOf(0) }
+    val drawn by produceState<Pair<Wave?, Picture?>>(null to null, buffer, spectrogram, sensitivity, width,
+        settings.filterOn, settings.filterLow, settings.filterHigh, settings.palette) {
+        val colors = paletteColors(settings.palette)
+        val shown = settings.copy(waveSeconds = WATCH_SECONDS)
+        var seen = -1L
+        while (width > 0 && buffer != null) {
+            if (buffer.version != seen) {
+                seen = buffer.version
+                value = withContext(Dispatchers.Default) {
+                    val w = latest(buffer, shown)
+                    if (w == null) null to null
+                    else if (spectrogram) {
+                        val columns = (width / 3).coerceIn(1, 300)
+                        null to Spectrogram.compute(w, columns, 256)?.let { picture(it, sensitivity, colors) }
+                    } else wave(w, WATCH_SECONDS, width) to null
+                }
+            }
+            delay(1000)
+        }
+    }
+    val measurer = rememberTextMeasurer()
+    val label = if (spectrogram) TextStyle(color = Color.White, fontSize = 11.sp, background = Color(0x99000000))
+    else TextStyle(color = Muted, fontSize = 11.sp)
+    Canvas(
+        modifier.clipToBounds().onSizeChanged { width = it.width }
+            .semantics { contentDescription = if (spectrogram) "Watched spectrogram" else "Watched waveform" },
+    ) {
+        if (size.width < 60 || size.height < 40) return@Canvas
+        if (spectrogram) drawSpectrogram(drawn.second, measurer, label)
+        else drawWave(drawn.first, measurer, label)
+    }
+}
+
+private const val WATCH_SECONDS = 120
 
 private fun trim(value: Double) = if (value == value.toLong().toDouble()) value.toLong().toString() else "$value"
 
@@ -230,16 +289,7 @@ fun SpectrogramPanel(engine: Engine, modifier: Modifier = Modifier) {
                     .onSizeChanged { width = it.width },
             ) {
                 if (size.width < 60 || size.height < 40) return@Canvas
-                val p = image
-                if (p == null) {
-                    drawText(measurer, "Waiting for data", Offset(12f, size.height / 2 - 20f), label)
-                    return@Canvas
-                }
-                drawImage(p.image, dstSize = IntSize(size.width.toInt(), size.height.toInt()),
-                    filterQuality = FilterQuality.Low)
-                drawText(measurer, "%.0f Hz".format(p.maxFrequency), Offset(6f, 4f), label)
-                val zero = measurer.measure("0 Hz", label)
-                drawText(zero, topLeft = Offset(6f, size.height - zero.size.height - 2f))
+                drawSpectrogram(image, measurer, label)
             }
         }
     }

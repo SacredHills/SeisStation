@@ -325,7 +325,7 @@ fun MapPanel(engine: Engine, onStation: () -> Unit, modifier: Modifier = Modifie
                     }
                     val state = detection.activity[station.key]
                     val fill = when {
-                        state == StationActivity.TRIGGERED -> Triggered
+                        state == StationActivity.TRIGGERED -> Moving
                         station.key == settings.station?.key -> Color(0xFF4ADE80)
                         state == StationActivity.SILENT -> Color(0xFF6B7280)
                         else -> Color(0xFF5BC0BE)
@@ -427,6 +427,8 @@ private const val NEAR_KM = 1500.0
 private val PWave = Color(0xFF38BDF8)
 private val SWave = Color(0xFFFB923C)
 private val Triggered = Color(0xFFF43F5E)
+/** A station on which motion is detected. */
+val Moving = Color(0xFFFF8C00)
 
 private fun waveSources(estimates: List<Estimate>, quakes: List<Quake>, home: Home?, radiusKm: Double):
     List<WaveSource> {

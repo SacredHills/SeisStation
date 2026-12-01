@@ -18,7 +18,7 @@ be on.
 
 Phones show one of these per tab. Tablets show the drum, waveform, spectrogram, map and list together on
 one dashboard, and have **Drum** and **Map** tabs in the side bar that give the whole screen to one of
-them. Android 8.0 or newer is needed.
+them, plus a **Watch** tab for stations you pick. Android 8.0 or newer is needed.
 
 ## Install
 
@@ -50,7 +50,7 @@ stations within the local radius (0 means all of them), plus the vertical channe
   (magnitude 2.5 and up, or near home, from the last 10 minutes).
 - The circles show where a wave front should be by now according to a standard Earth model (IASP91). They
   are predictions, not measurements.
-- A station triangle turns red when it triggers and grey when it sends nothing.
+- A station triangle turns **orange** when motion is detected on it and grey when it sends nothing.
 - An estimate is automatic and **unconfirmed**. It has no magnitude, can be false (noise, blasts) and can
   miss events, especially small ones or ones far outside the watched area. It needs several stations to be
   reached by the waves first, so it appears some tens of seconds after an earthquake starts.
@@ -84,6 +84,9 @@ earthquake off or on. Moving the map yourself also pauses following until you pr
   bars go away; **✕** or the Back button brings them back.
 - **Dividers:** drag the grey bars to give the map, drum or traces more room (dashboard and Quakes tab).
   Double tap a bar to put it back. The places are saved.
+- **Watch** (tablet side bar): add up to 10 stations and see each one's last 2 minutes as a waveform or a
+  spectrogram, with its own sensitivity. A card gets an orange frame when motion is detected. These stations
+  stream only while the tab is open.
 - **Grid opacity:** **Settings, Drum** fades the ruled lines of both drums; the lettering stays.
 
 ## Limits
