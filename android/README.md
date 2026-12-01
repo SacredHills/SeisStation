@@ -101,6 +101,10 @@ the app is opened.
 right. With the drum turning up, newer lines are added above older ones; set it to turn down to add them
 below. The flat drum already runs left to right.
 
+**Settings, General, Earthquake list** sets how often the app checks USGS: every 15 seconds to every
+5 minutes (usually 1 minute). USGS renews the list about once a minute. The check made for alerts while the
+app is closed stays at about every 15 minutes.
+
 ## Screens
 
 On a tablet, **«** at the top of the side bar folds it away and **»** brings it back. The map stays where

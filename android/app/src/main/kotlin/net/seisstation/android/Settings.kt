@@ -23,6 +23,8 @@ data class Settings(
     val radiusKm: Double = 300.0,
     val minMagnitude: Double = 0.0,
     val localOnly: Boolean = false,
+    /** How often the earthquake list is fetched from USGS while the app is in use. */
+    val quakeSeconds: Int = 60,
     val alertsOn: Boolean = false,
     val alertNearby: Double = 3.0,
     val alertWorld: Double = 6.0,
@@ -105,6 +107,7 @@ data class Settings(
             putString("radiusKm", radiusKm.toString())
             putString("minMagnitude", minMagnitude.toString())
             putBoolean("localOnly", localOnly)
+            putInt("quakeSeconds", quakeSeconds)
             putBoolean("alertsOn", alertsOn)
             putString("alertNearby", alertNearby.toString())
             putString("alertWorld", alertWorld.toString())
@@ -195,6 +198,7 @@ data class Settings(
                 radiusKm = number("radiusKm", d.radiusKm),
                 minMagnitude = number("minMagnitude", d.minMagnitude),
                 localOnly = p.getBoolean("localOnly", d.localOnly),
+                quakeSeconds = p.getInt("quakeSeconds", d.quakeSeconds).coerceIn(15, 3600),
                 alertsOn = p.getBoolean("alertsOn", d.alertsOn),
                 alertNearby = number("alertNearby", d.alertNearby),
                 alertWorld = number("alertWorld", d.alertWorld),

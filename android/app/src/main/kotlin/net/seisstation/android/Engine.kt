@@ -259,7 +259,12 @@ class Engine(private val context: Context) {
         polling = scope.launch {
             while (isActive) {
                 refreshQuakes()
-                delay(60_000)
+                // counted a second at a time, so that a new interval applies straight away
+                var waited = 0
+                while (waited < settings.value.quakeSeconds) {
+                    delay(1000)
+                    waited++
+                }
             }
         }
     }

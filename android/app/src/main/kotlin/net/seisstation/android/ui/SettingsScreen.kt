@@ -190,6 +190,17 @@ private fun GeneralSettings(engine: Engine, modifier: Modifier) {
         }) { Text("Save location") }
         if (homeMessage.isNotEmpty()) Note(homeMessage)
 
+        Heading("Earthquake list")
+        Note("Check USGS for new earthquakes every")
+        ChipRow {
+            listOf(15 to "15 s", 30 to "30 s", 60 to "1 min", 120 to "2 min", 300 to "5 min")
+                .forEach { (seconds, label) ->
+                    Chip(label, s.quakeSeconds == seconds) { engine.change { it.copy(quakeSeconds = seconds) } }
+                }
+        }
+        Note("USGS renews this list about once a minute, so checking more often only shortens the wait after " +
+            "it changes. It also uses more data and battery.")
+
         Heading("Earthquake alerts")
         Toggle("Notify me about new earthquakes", s.alertsOn) { on ->
             if (on && Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
