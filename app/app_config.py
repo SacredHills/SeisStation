@@ -214,6 +214,8 @@ SCHEMA: dict[str, tuple[str, tuple[Field, ...]]] = {
                 "when data first arrive and whenever the speed or paper size changes."),
         _f("amplitude_gain", "Amplitude gain (display only)", 1.0, lo=0.001, hi=1000),
         _f("zero_adjust_mm", "Needle zero adjustment (mm)", 0.0, lo=-50, hi=50),
+        _f("full_travel", "Full needle travel", True,
+           help="Only the edges of the paper stop the needle. Switch off to use the maximum below."),
         _f("max_deflection_mm", "Maximum stylus deflection (mm)", 15.0, lo=0.5, hi=200),
         _f("auto_zero_seconds", "Auto-zero window (s, 0 = off)", 10.0, lo=0, hi=120),
         _f("damping", "Stylus damping ratio (0 = off)", 0.7, lo=0, hi=2),

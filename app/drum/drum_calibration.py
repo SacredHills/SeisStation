@@ -8,7 +8,8 @@
       counts input:    mm    = counts * mm_per_count
 4. display only: mm *= stylus_gain * needle_sensitivity * amplitude_gain
 5. optional pen dynamics: second order low pass (natural frequency, damping ratio)
-6. + needle zero adjustment, limited to the maximum deflection
+6. + needle zero adjustment, limited to the maximum deflection (with full travel
+   only the edges of the paper stop it)
 
 Both filters are finite impulse response, so a sample's deflection depends only
 on a fixed amount of preceding data and is reproducible on replay.
@@ -70,5 +71,6 @@ def deflection_mm(data: np.ndarray, rate: float, profile: CalibrationProfile, dr
     if len(kernel) > 1:
         padded = np.concatenate([np.full(len(kernel) - 1, mm[0]), mm])
         mm = signal.oaconvolve(padded, kernel, mode="valid") if len(mm) > 2000 else np.convolve(padded, kernel, "valid")
-    limit = drum["max_deflection_mm"]
+    # with full travel no sample needs to go further than the paper is wide; the edges stop it
+    limit = drum["width_mm"] if drum["full_travel"] else drum["max_deflection_mm"]
     return np.clip(mm + drum["zero_adjust_mm"], -limit, limit)

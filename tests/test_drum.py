@@ -14,6 +14,7 @@ from app.drum.drum_geometry import MARGIN_MM, ChartGeometry, cylinder_mesh
 from app.drum.paper_surface import PaperSurface
 from app.drum.playback_controller import PlaybackController
 from app.drum.stylus import stylus_pose
+from app.models.waveform import Segment
 from app.models.calibration_profile import CalibrationProfile
 from conftest import T0, noise, segment
 
@@ -46,6 +47,17 @@ def test_timeline_mapping():
     assert all(g.locate(base + 60 * i + 59.999)[3] <= g.width_mm - MARGIN_MM + 1e-6 for i in range(g.rows))
 
 
+def test_needle_stops_at_the_edges_of_the_paper():
+    settings = drum()
+    g = geometry()
+    for counts, edge in ((10 ** 7, g.width_mm), (-10 ** 7, 0.0)):
+        data = np.full(1000, counts, dtype=np.int32)
+        pose = stylus_pose(T0 + 5.0, [Segment("XX.SIMUL.00.EHZ", T0, 100.0, data)], CalibrationProfile(),
+                           settings, g)
+        assert pose.writing and pose.axial_mm == edge
+        assert pose.axial_mm - pose.deflection_mm == pytest.approx(float(g.locate(T0 + 5)[3]))
+
+
 def test_rpm_changes_time_scale():
     assert geometry(rpm=0.25).period == 240 and geometry(rpm=4).period == 15
 
@@ -62,7 +74,11 @@ def test_calibration_counts_physical_and_display_gain():
                                 needle_sensitivity=3)
     assert dc.deflection_mm(counts, 100, offset, drum())[1] == pytest.approx(500 * 0.002 * 6)
     assert dc.deflection_mm(counts, 100, profile, drum(zero_adjust_mm=1.5))[0] == 1.5
-    assert dc.deflection_mm(counts * 1000, 100, profile, drum(max_deflection_mm=4))[1] == 4
+    limited = drum(full_travel=False, max_deflection_mm=4)
+    assert dc.deflection_mm(counts * 1000, 100, profile, limited)[1] == 4
+    # full travel: far past the old limit, stopped only at the width of the paper
+    assert dc.deflection_mm(counts * 50, 100, profile, drum(max_deflection_mm=4))[1] == pytest.approx(100)
+    assert dc.deflection_mm(counts * 1000, 100, profile, drum(width_mm=300))[1:].tolist() == [300, -300]
     assert counts.tolist() == [0, 1000, -1000]
 
 

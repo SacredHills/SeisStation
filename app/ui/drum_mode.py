@@ -81,7 +81,8 @@ class DrumMode(QWidget):
         self.needle.setKeyboardTracking(False)
         self.needle.valueChanged.connect(self._needle)
         groups = (("Motion", ("rpm", "@time", "advance_mm", "chart_mode", "rotation", "sheet_start", "playback_speed")),
-                  ("Stylus (display)", ("amplitude_gain", "@needle", "zero_adjust_mm", "damping")),
+                  ("Stylus (display)", ("amplitude_gain", "@needle", "zero_adjust_mm", "full_travel",
+                                        "max_deflection_mm", "damping")),
                   ("Paper", ("grid_minor_seconds", "grid_major_seconds", "grid_axial_mm", "trace_px",
                              "trace_color")),
                   ("Renderer", ("renderer",)))

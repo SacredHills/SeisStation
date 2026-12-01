@@ -28,6 +28,8 @@ sonification, USGS catalogue, maps and tentative matching, settings, Windows and
 * Earthquake list: all magnitudes by default, checked every minute, with a Check now button; failed
   updates are now shown under the map.
 * A selected earthquake can be unselected.
+* Full needle travel: strong shaking swings the drum's needle until the edges of the paper stop it. Switch it
+  off under Mechanical Drum to use a maximum deflection instead.
 * Detections are no longer matched to earthquakes far too small for their distance, including old matches.
 * Checkboxes to hide the station markers and the radius circle on the map.
 * Any live station can be shown on the main waveform, spectrogram and drum.

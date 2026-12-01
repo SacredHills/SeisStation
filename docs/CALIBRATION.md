@@ -26,7 +26,8 @@ Profiles are edited in **Settings → Drum Calibration**.
 
 Then, in order: optional auto-zero (subtracts the mean of the preceding *auto-zero window*), display gains,
 optional pen dynamics (second-order low-pass with a natural frequency and damping ratio), needle zero
-adjustment, and limiting to the maximum deflection (a limited trace is flat: reduce the gain).
+adjustment, and limiting. With **Full needle travel** (the default) only the edges of the paper stop the
+needle; with it off, the maximum deflection does (a limited trace is flat: reduce the gain).
 
 Chart geometry: period `60 / RPM` s; paper speed `circumference × RPM / 60` mm/s; the number of rows on a
 sheet is `(width − 24 mm margins) / advance`.
