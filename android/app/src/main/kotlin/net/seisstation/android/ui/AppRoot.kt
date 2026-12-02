@@ -173,9 +173,11 @@ fun AppRoot(engine: Engine) {
                     }
                 }
                 Column(Modifier.align(Alignment.TopCenter)) {
-                    AlertBanner(engine, Modifier)
+                    // the map screens show a new earthquake over their latest-quake text
+                    val onMap = tab == Tab.QUAKES || tab == Tab.MAP || tab == Tab.DASHBOARD
+                    if (!onMap) AlertBanner(engine, Modifier.fillMaxWidth())
                     // the map already says it, so the banner is for the other screens
-                    if (tab != Tab.QUAKES && tab != Tab.MAP && tab != Tab.DASHBOARD) PossibleBanner(engine) { e ->
+                    if (!onMap) PossibleBanner(engine) { e ->
                         // you asked to see it, so the map goes there even if you had moved it
                         engine.mapView.apply {
                             started = true
@@ -260,7 +262,7 @@ private fun SystemBars(hidden: Boolean) {
 
 /** A new earthquake found while the app is open; it goes away after 30 seconds. */
 @Composable
-private fun AlertBanner(engine: Engine, modifier: Modifier) {
+fun AlertBanner(engine: Engine, modifier: Modifier) {
     val quake by engine.alert.collectAsState()
     LaunchedEffect(quake?.id) {
         if (quake != null) {
@@ -269,12 +271,11 @@ private fun AlertBanner(engine: Engine, modifier: Modifier) {
         }
     }
     val q = quake ?: return
-    Text(
-        "New earthquake: M %.1f  %s  (tap to dismiss)".format(q.magnitude, q.place),
-        color = Color.White, fontSize = 16.sp,
-        modifier = modifier.fillMaxWidth().background(Color(0xFFB91C1C))
-            .clickable { engine.alert.value = null }.padding(14.dp),
-    )
+    Box(modifier.background(Color(0xFFB91C1C)).clickable { engine.alert.value = null }.padding(horizontal = 14.dp,
+        vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
+        Text("New earthquake: M %s  %s  (tap to dismiss)".format(q.magnitude?.let { "%.1f".format(it) } ?: "?", q.place),
+            color = Color.White, fontSize = 16.sp, maxLines = 2)
+    }
 }
 
 /** A possible earthquake found by the watched stations; it goes away after 30 seconds. */

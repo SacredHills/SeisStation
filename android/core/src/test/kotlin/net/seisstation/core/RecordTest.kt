@@ -264,7 +264,7 @@ class RecordTest {
 
     // ---- recording -----------------------------------------------------------------
 
-    private class Run(val folder: File, recording: RecordingSettings = RecordingSettings(minFreeMb = 0)) {
+    private class Run(val folder: File, recording: RecordingSettings = RecordingSettings(continuous = true, minFreeMb = 0)) {
         var now = 1_767_323_000.0
         val found = ArrayList<Pair<DetectionKind, Detection>>()
         val library = Library(folder)
@@ -363,7 +363,7 @@ class RecordTest {
 
     @Test fun oldContinuousDataAreRemovedWhenAsked() {
         val folder = temporary()
-        val run = Run(folder, RecordingSettings(eventRecording = false, retentionDays = 1, minFreeMb = 0))
+        val run = Run(folder, RecordingSettings(continuous = true, eventRecording = false, retentionDays = 1, minFreeMb = 0))
         run.feed(0, 20)
         run.log.close()
         val path = run.library.recordings().single().path

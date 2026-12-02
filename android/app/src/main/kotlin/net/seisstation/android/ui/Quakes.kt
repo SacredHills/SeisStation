@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -57,8 +58,9 @@ fun LatestQuake(engine: Engine, modifier: Modifier = Modifier) {
     val settings by engine.settings.collectAsState()
     val quake = shownQuakes(engine).firstOrNull()
     val tick = halfMinutes()
+    Box(modifier.fillMaxWidth()) {
     Row(
-        modifier.fillMaxWidth().background(Panel).clickable { quake?.let { engine.selectedQuake.value = it.id } }
+        Modifier.fillMaxWidth().background(Panel).clickable { quake?.let { engine.selectedQuake.value = it.id } }
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -74,6 +76,9 @@ fun LatestQuake(engine: Engine, modifier: Modifier = Modifier) {
                 Text("Latest · " + age + distance(quake, settings.home), color = Muted, fontSize = 13.sp)
             }
         }
+    }
+    // a new earthquake is announced right here, over the text it will replace
+    AlertBanner(engine, Modifier.matchParentSize())
     }
 }
 

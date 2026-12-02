@@ -112,16 +112,8 @@ fun WatchScreen(engine: Engine, onShown: () -> Unit, modifier: Modifier = Modifi
                             }
                         }) { Text("Remove") }
                     }
-                    ChipRow {
-                        Chip("Waveform", !spectrogram) {
-                            engine.change { it.copy(watchSpectra = it.watchSpectra - station.key) }
-                        }
-                        Chip("Spectrogram", spectrogram) {
-                            engine.change { it.copy(watchSpectra = it.watchSpectra + station.key) }
-                        }
-                    }
                     val sensitivity = settings.watchSensitivity[station.key] ?: 0f
-                    StationTrace(engine, buffer, spectrogram, sensitivity, Modifier.fillMaxWidth().height(130.dp))
+                    StationTrace(engine, buffer, spectrogram, sensitivity, Modifier.fillMaxWidth().height(150.dp))
                     if (spectrogram) Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Sensitivity", color = Muted, fontSize = 12.sp)
                         Slider(

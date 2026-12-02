@@ -82,7 +82,7 @@ The **Events** tab works on your own Shake, like the desktop program.
 - **USGS comparison:** each finished detection is compared with the USGS catalogue by predicted wave
   arrival times (needs your home location). Matches are automatic and unconfirmed. **USGS information**
   shows the earthquake's details, ShakeMap and felt reports.
-- **Recordings:** continuous hourly miniSEED, a recording around each detection (miniSEED and SAC) and
+- **Recordings:** optional continuous hourly miniSEED (off until you turn it on), a recording around each detection (miniSEED and SAC) and
   manual recording (**Settings, Recording**). Export as SAC, miniSEED or CSV, import SAC and miniSEED,
   and read SAC headers.
 - **Replay:** waveform, spectrogram or drum, from 0.5 to 100 times real speed. Replay uses the flat drum.

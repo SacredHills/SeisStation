@@ -4,7 +4,7 @@ import java.io.File
 import java.io.IOException
 
 data class RecordingSettings(
-    val continuous: Boolean = true,
+    val continuous: Boolean = false,
     val eventRecording: Boolean = true,
     val preSeconds: Double = 30.0,
     val postSeconds: Double = 60.0,
