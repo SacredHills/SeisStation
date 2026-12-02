@@ -74,6 +74,11 @@ uses the channel, gain, filter, colour, thickness, line length and hours.
 
 ## Events, recordings and audio
 
+When your Shake detects something, red and gray lines mark where it started and ended on the waveform, and
+you get a banner and a notification (**Settings, Detection**: minimum STA/LTA 5 and a 60 second cooldown by
+default, like the desktop program). It is not a confirmed earthquake. Notifications need the app to be
+running, so keep background recording on if you want them with the screen off.
+
 The **Events** tab works on your own Shake, like the desktop program.
 
 - **Detections:** STA/LTA event detection (**Settings, Detection**). Each detection can be reviewed,

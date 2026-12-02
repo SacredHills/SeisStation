@@ -26,6 +26,10 @@ data class Settings(
     /** How often the earthquake list is fetched from USGS while the app is in use. */
     val quakeSeconds: Int = 60,
     val alertsOn: Boolean = false,
+    /** A banner and a notification when your own Shake detects something strong enough. */
+    val localAlerts: Boolean = true,
+    val localMinRatio: Double = 5.0,
+    val localCooldown: Double = 60.0,
     val alertNearby: Double = 3.0,
     val alertWorld: Double = 6.0,
     val showFaults: Boolean = false,
@@ -109,6 +113,9 @@ data class Settings(
             putBoolean("localOnly", localOnly)
             putInt("quakeSeconds", quakeSeconds)
             putBoolean("alertsOn", alertsOn)
+            putBoolean("localAlerts", localAlerts)
+            putString("localMinRatio", localMinRatio.toString())
+            putString("localCooldown", localCooldown.toString())
             putString("alertNearby", alertNearby.toString())
             putString("alertWorld", alertWorld.toString())
             putBoolean("showFaults", showFaults)
@@ -200,6 +207,9 @@ data class Settings(
                 localOnly = p.getBoolean("localOnly", d.localOnly),
                 quakeSeconds = p.getInt("quakeSeconds", d.quakeSeconds).coerceIn(15, 3600),
                 alertsOn = p.getBoolean("alertsOn", d.alertsOn),
+                localAlerts = p.getBoolean("localAlerts", d.localAlerts),
+                localMinRatio = number("localMinRatio", d.localMinRatio),
+                localCooldown = number("localCooldown", d.localCooldown),
                 alertNearby = number("alertNearby", d.alertNearby),
                 alertWorld = number("alertWorld", d.alertWorld),
                 showFaults = p.getBoolean("showFaults", d.showFaults),

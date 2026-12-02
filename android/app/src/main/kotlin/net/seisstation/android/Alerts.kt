@@ -16,6 +16,7 @@ import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import net.seisstation.core.AlertRules
+import net.seisstation.core.Detection
 import net.seisstation.core.Geo
 import net.seisstation.core.Http
 import net.seisstation.core.Quake
@@ -25,11 +26,35 @@ import java.util.concurrent.TimeUnit
 object Alerts {
     private const val CHANNEL = "quakes"
     private const val WORK = "quake-check"
+    private const val LOCAL = "detections"
 
     fun createChannel(context: Context) {
         val channel = NotificationChannel(CHANNEL, context.getString(R.string.channel_quakes),
             NotificationManager.IMPORTANCE_HIGH)
-        context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(channel)
+        manager.createNotificationChannel(NotificationChannel(LOCAL, "Detections on your Shake",
+            NotificationManager.IMPORTANCE_HIGH))
+    }
+
+    /** Tells you that your own Shake detected something. It is not a confirmed earthquake. */
+    fun local(context: Context, detection: Detection) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (!manager.areNotificationsEnabled()) return
+        val open = PendingIntent.getActivity(
+            context, 1, Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val notification = Notification.Builder(context, LOCAL)
+            .setSmallIcon(R.drawable.ic_alert)
+            .setContentTitle("Detection on your Shake")
+            .setContentText("%s, STA/LTA %.1f. Not a confirmed earthquake.".format(detection.nslc, detection.peakRatio))
+            .setWhen((detection.start * 1000).toLong())
+            .setShowWhen(true)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        manager.notify(("detection" + detection.id).hashCode(), notification)
     }
 
     /** Checks about every 15 minutes while the app is closed; Android may delay it further. */

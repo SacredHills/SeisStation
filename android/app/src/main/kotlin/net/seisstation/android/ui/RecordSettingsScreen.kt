@@ -82,6 +82,9 @@ fun DetectionSettings(engine: Engine, modifier: Modifier) {
     val tolerance = entry("P arrival tolerance (s)", 1.0, 300.0, s.matching.pTolerance, version)
     val extra = entry("Possible-match extra window (s)", 0.0, 3600.0, s.matching.extra, version)
     val distance = entry("Maximum match distance (km)", 10.0, 20040.0, s.matching.maxDistanceKm, version)
+    val alertRatio = entry("Alert minimum STA/LTA", 1.0, 1000.0, s.localMinRatio, version)
+    val alertCooldown = entry("Alert cooldown (s)", 0.0, 86400.0, s.localCooldown, version)
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     var message by remember { mutableStateOf("") }
 
     SettingsColumn(modifier) {
@@ -100,6 +103,14 @@ fun DetectionSettings(engine: Engine, modifier: Modifier) {
         OutlinedTextField(overrides, { overrides = it }, label = { Text("Per-channel overrides (JSON)") },
             modifier = Modifier.fillMaxWidth())
         Note("Example: {\"ENZ\": {\"on_threshold\": 6, \"sta_seconds\": 0.5}}")
+        Toggle("Tell me when my Shake detects something", s.localAlerts) { v ->
+            if (v && Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            engine.change { it.copy(localAlerts = v) }
+        }
+        Note("A banner and a notification, only for detections with at least this STA/LTA ratio, and not more " +
+            "often than the cooldown. Red lines on the waveform mark where detections started, gray lines " +
+            "where they ended.")
+        Entries(alertRatio, alertCooldown)
         Toggle("Require multi-channel coincidence", d.coincidenceEnabled) { v ->
             engine.change { it.copy(detector = it.detector.copy(coincidenceEnabled = v)) }
         }
@@ -112,7 +123,7 @@ fun DetectionSettings(engine: Engine, modifier: Modifier) {
 
         Button(onClick = {
             val all = arrayOf(sta, lta, on, off, trigger, shortest, longest, apart, low, high, clip, needed, span,
-                tolerance, extra, distance)
+                tolerance, extra, distance, alertRatio, alertCooldown)
             message = problem(*all) ?: when {
                 low.value!! >= high.value!! -> "The low corner must be below the high corner"
                 sta.value!! >= lta.value!! -> "The STA window must be shorter than the LTA window"
@@ -130,6 +141,7 @@ fun DetectionSettings(engine: Engine, modifier: Modifier) {
                                 coincidenceChannels = needed.value!!.toInt(), coincidenceSeconds = span.value!!,
                             ),
                             matching = MatchOptions(tolerance.value!!, extra.value!!, distance.value!!),
+                            localMinRatio = alertRatio.value!!, localCooldown = alertCooldown.value!!,
                         )
                     }
                     "Saved"
@@ -138,7 +150,10 @@ fun DetectionSettings(engine: Engine, modifier: Modifier) {
         }) { Text("Save detection settings") }
         if (message.isNotEmpty()) Note(message)
         OutlinedButton(onClick = {
-            engine.change { it.copy(detector = DetectorConfig(), matching = MatchOptions(), matchEvents = true) }
+            engine.change {
+                it.copy(detector = DetectorConfig(), matching = MatchOptions(), matchEvents = true,
+                    localMinRatio = 5.0, localCooldown = 60.0)
+            }
             version++
             message = "Back to the usual settings"
         }) { Text("Restore usual settings") }

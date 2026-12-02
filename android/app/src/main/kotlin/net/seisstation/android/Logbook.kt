@@ -147,7 +147,11 @@ class Logbook(context: Context, private val settings: () -> Settings) {
         )
     }
 
+    /** Called for each start and end of a detection, on the logbook's thread. */
+    var onDetection: (DetectionKind, Detection) -> Unit = { _, _ -> }
+
     private fun detected(kind: DetectionKind, event: Detection) {
+        onDetection(kind, event)
         if (kind == DetectionKind.END && settings().matchEvents) match(event.id, query = true)
     }
 

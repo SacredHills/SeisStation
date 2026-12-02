@@ -91,6 +91,9 @@ fun WaveformPanel(engine: Engine, modifier: Modifier = Modifier) {
         }
     }
 
+    // red where a detection started, gray where it ended
+    val version by engine.logbook.version.collectAsState()
+    val events = remember(version) { engine.logbook.library.events().map { it.detection } }
     Column(modifier) {
         ChipRow {
             // a replay shows the whole recording
@@ -113,6 +116,16 @@ fun WaveformPanel(engine: Engine, modifier: Modifier = Modifier) {
             for (i in 1..3) drawLine(Grid, Offset(0f, size.height * i / 4), Offset(size.width, size.height * i / 4))
             for (i in 1..5) drawLine(Grid, Offset(size.width * i / 6, 0f), Offset(size.width * i / 6, size.height))
             drawWave(wave, measurer, label)
+            wave?.let { w ->
+                val from = w.end - settings.waveSeconds
+                for (d in events) {
+                    for ((t, color) in listOf(d.start to Color(0xFFF87171), d.end to Muted)) {
+                        if (t == null || t < from || t > w.end) continue
+                        val x = ((t - from) / settings.waveSeconds * size.width).toFloat()
+                        drawLine(color, Offset(x, 0f), Offset(x, size.height), 2f)
+                    }
+                }
+            }
         }
     }
 }

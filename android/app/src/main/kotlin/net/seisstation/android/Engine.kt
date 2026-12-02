@@ -159,6 +159,11 @@ class Engine(private val context: Context) {
     val stations = MutableStateFlow(StationState())
     val alert = MutableStateFlow<Quake?>(null)
 
+    /** Your own Shake has just detected something strong enough to tell you about. */
+    val detectionAlert = MutableStateFlow<net.seisstation.core.Detection?>(null)
+    private val alerted = HashSet<Long>()
+    private var lastLocalAlert = 0.0
+
     /** Set by the list or the map; the map moves to it. */
     val selectedQuake = MutableStateFlow<String?>(null)
 
@@ -234,6 +239,23 @@ class Engine(private val context: Context) {
     private var watching: Job? = null
 
     val logbook = Logbook(context) { settings.value }
+
+    init {
+        logbook.onDetection = { _, found -> localAlert(found) }
+    }
+
+    /** At the start, and again at the end if only then it proves strong enough; once for each detection. */
+    @Synchronized
+    private fun localAlert(found: net.seisstation.core.Detection) {
+        val s = settings.value
+        if (!s.localAlerts || found.id in alerted || found.peakRatio < s.localMinRatio) return
+        val now = System.currentTimeMillis() / 1000.0
+        if (now - lastLocalAlert < s.localCooldown) return
+        alerted.add(found.id)
+        lastLocalAlert = now
+        detectionAlert.value = found
+        Alerts.local(context, found)
+    }
     val sound = SoundPlayer()
 
     /** The page of the Events tab, and the detection opened on it. */

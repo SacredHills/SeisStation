@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import net.seisstation.android.Engine
+import net.seisstation.android.EventsPage
 import net.seisstation.android.R
 import net.seisstation.core.Estimate
 
@@ -173,6 +174,11 @@ fun AppRoot(engine: Engine) {
                     }
                 }
                 Column(Modifier.align(Alignment.TopCenter)) {
+                    DetectionBanner(engine) {
+                        engine.eventsPage.value = EventsPage.DETECTIONS
+                        engine.openedEvent.value = it.id
+                        chosen = Tab.EVENTS
+                    }
                     // the map screens show a new earthquake over their latest-quake text
                     val onMap = tab == Tab.QUAKES || tab == Tab.MAP || tab == Tab.DASHBOARD
                     if (!onMap) AlertBanner(engine, Modifier.fillMaxWidth())
@@ -276,6 +282,26 @@ fun AlertBanner(engine: Engine, modifier: Modifier) {
         Text("New earthquake: M %s  %s  (tap to dismiss)".format(q.magnitude?.let { "%.1f".format(it) } ?: "?", q.place),
             color = Color.White, fontSize = 16.sp, maxLines = 2)
     }
+}
+
+/** Your own Shake detected something; it goes away after 30 seconds. */
+@Composable
+private fun DetectionBanner(engine: Engine, onShow: (net.seisstation.core.Detection) -> Unit) {
+    val found by engine.detectionAlert.collectAsState()
+    LaunchedEffect(found?.id) {
+        if (found != null) {
+            delay(30_000)
+            engine.detectionAlert.value = null
+        }
+    }
+    val d = found ?: return
+    Text(
+        "Detection on your Shake (%s, STA/LTA %.1f). Not a confirmed earthquake. Tap to see it."
+            .format(d.nslc.substringAfterLast('.'), d.peakRatio),
+        color = Color.White, fontSize = 15.sp,
+        modifier = Modifier.fillMaxWidth().background(Color(0xFFB45309))
+            .clickable { engine.detectionAlert.value = null; onShow(d) }.padding(14.dp),
+    )
 }
 
 /** A possible earthquake found by the watched stations; it goes away after 30 seconds. */
