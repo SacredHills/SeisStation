@@ -20,7 +20,7 @@ def test_full_pipeline_over_udp(tmp_path):
     controller.settings.set("usgs", enabled=False)
     controller.settings.set("station", code="R1234", latitude=0.0, longitude=0.0)
     controller.settings.set("detection", lta_seconds=10.0, separation_seconds=15.0)
-    controller.settings.set("recording", pre_trigger_seconds=5.0, post_trigger_seconds=5.0, flush_seconds=0.5)
+    controller.settings.set("recording", pre_trigger_seconds=5.0, post_trigger_seconds=5.0, flush_seconds=0.5, continuous=True)
     probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     probe.bind(("127.0.0.1", 0))
     port = probe.getsockname()[1]

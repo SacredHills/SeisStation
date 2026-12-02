@@ -239,7 +239,7 @@ SCHEMA: dict[str, tuple[str, tuple[Field, ...]]] = {
         _f("panel_rotated", "Digital screen drum: turned on its side", False),
     )),
     "recording": ("Recording", (
-        _f("continuous", "Continuous recording", True),
+        _f("continuous", "Continuous recording", False),
         _f("event_recording", "Record detected events", True),
         _f("pre_trigger_seconds", "Pre-trigger buffer (s)", 30.0, lo=0, hi=600),
         _f("post_trigger_seconds", "Post-trigger recording (s)", 60.0, lo=0, hi=3600),

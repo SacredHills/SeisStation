@@ -130,7 +130,7 @@ pop-ups and quiet hours are in **Settings → Alerts**.
 
 ## Recordings and audio
 
-Continuous and event recording are on by default; **Record** starts a manual recording. The **Recordings** page
+Event recording is on by default and continuous recording is off (turn it on in Settings → Recording); **Record** starts a manual recording. The **Recordings** page
 exports SAC, miniSEED, CSV or WAV and imports SAC and miniSEED files.
 
 ![Audio Playback turning a recorded earthquake into sound](docs/images/audio-playback.png)
