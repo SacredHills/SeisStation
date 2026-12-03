@@ -91,7 +91,7 @@ fun DrumSettings(engine: Engine, modifier: Modifier = Modifier) {
     val s by engine.settings.collectAsState()
     val store by engine.store.collectAsState()
     val channels by store.channels.collectAsState()
-    val tablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
+    val tablet = (IS_TV || LocalConfiguration.current.smallestScreenWidthDp >= 600)
     val d = s.drum
     val paper = paperSize()
 

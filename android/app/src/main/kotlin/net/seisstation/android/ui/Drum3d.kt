@@ -32,7 +32,7 @@ import net.seisstation.core.Calibration
 
 /** The largest side of the paper image: tablets can show more detail. */
 @Composable
-fun paperSize(): Int = if (LocalConfiguration.current.smallestScreenWidthDp >= 600) 4096 else 2048
+fun paperSize(): Int = if ((IS_TV || LocalConfiguration.current.smallestScreenWidthDp >= 600)) 4096 else 2048
 
 /** The rotating drum with its pen. [panel] is the second drum on the phone's Live screen. */
 @Composable

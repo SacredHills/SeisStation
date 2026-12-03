@@ -71,7 +71,7 @@ private enum class Tab(val label: String, val icon: Int) {
 @Composable
 fun AppRoot(engine: Engine) {
     SeisTheme {
-        val tablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
+        val tablet = (IS_TV || LocalConfiguration.current.smallestScreenWidthDp >= 600)
         val tabs = if (tablet) listOf(Tab.DASHBOARD, Tab.DRUM, Tab.MAP, Tab.WATCH, Tab.EVENTS, Tab.STATIONS,
             Tab.SETTINGS)
         else listOf(Tab.LIVE, Tab.DRUM, Tab.QUAKES, Tab.EVENTS, Tab.STATIONS, Tab.SETTINGS)
