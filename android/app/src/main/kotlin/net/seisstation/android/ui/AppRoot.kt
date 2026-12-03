@@ -102,7 +102,9 @@ fun AppRoot(engine: Engine) {
                 }
             },
         ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding)) {
+            // a television can cut off the edges of the picture
+            Box(Modifier.fillMaxSize().padding(padding)
+                .then(if (IS_TV) Modifier.padding(horizontal = 32.dp, vertical = 20.dp) else Modifier)) {
                 Row(Modifier.fillMaxSize()) {
                     // the side bar can be folded away to give the screen its width
                     if (tablet && !full && settings.railCollapsed) Box(

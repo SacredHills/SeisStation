@@ -73,6 +73,7 @@ fun RecordingsPage(engine: Engine, exporter: Exporter, modifier: Modifier) {
             }
         }
     }
+    val safe = rememberSafe()
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
             message = "Importing…"
@@ -137,8 +138,8 @@ fun RecordingsPage(engine: Engine, exporter: Exporter, modifier: Modifier) {
                     }, modifier = Modifier.weight(2f)) { Text("Export from live data…") }
                 }
                 ChipRow {
-                    OutlinedButton(onClick = { importer.launch(arrayOf("*/*")) }) { Text("Import files…") }
-                    OutlinedButton(onClick = { sacPicker.launch(arrayOf("*/*")) }) { Text("Inspect SAC headers…") }
+                    OutlinedButton(onClick = { safe { importer.launch(arrayOf("*/*")) } }) { Text("Import files…") }
+                    OutlinedButton(onClick = { safe { sacPicker.launch(arrayOf("*/*")) } }) { Text("Inspect SAC headers…") }
                 }
                 if (message.isNotEmpty()) Note(message)
                 Note("Recordings are kept in ${engine.logbook.recordings.path}. Uninstalling the app removes them.")

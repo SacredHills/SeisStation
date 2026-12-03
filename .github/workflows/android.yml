@@ -45,13 +45,19 @@ jobs:
         working-directory: android
         run: |
           export ANDROID_USER_HOME="$HOME/.android"
-          gradle --no-daemon :core:test :app:lintRelease :app:assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk SeisStation.apk
-          ls -l SeisStation.apk
+          gradle --no-daemon :core:test :app:lintPhoneRelease :app:lintTvRelease :app:assemblePhoneRelease :app:assembleTvRelease
+          cp app/build/outputs/apk/phone/release/app-phone-release.apk SeisStation.apk
+          cp app/build/outputs/apk/tv/release/app-tv-release.apk SeisStation-TV.apk
+          ls -l SeisStation.apk SeisStation-TV.apk
       - uses: actions/upload-artifact@v4
         with:
           name: SeisStation-android
           path: android/SeisStation.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SeisStation-tv
+          path: android/SeisStation-TV.apk
           if-no-files-found: error
 
   live:

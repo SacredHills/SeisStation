@@ -23,6 +23,20 @@ android {
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "0.1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
     }
+    // the same program twice: for phones and tablets, and for Android TV, Fire TV and NVIDIA Shield
+    flavorDimensions += "device"
+    productFlavors {
+        create("phone") {
+            dimension = "device"
+            buildConfigField("boolean", "TV", "false")
+        }
+        create("tv") {
+            dimension = "device"
+            applicationIdSuffix = ".tv"
+            versionNameSuffix = "-tv"
+            buildConfigField("boolean", "TV", "true")
+        }
+    }
     buildTypes {
         release {
             // for installing by hand; a store release would need a private signing key
@@ -34,7 +48,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     sourceSets.getByName("main") { assets.srcDir(mapAssets.get().asFile) }
 }
 

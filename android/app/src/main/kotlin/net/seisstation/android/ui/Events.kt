@@ -243,7 +243,7 @@ private fun DetectionDetail(engine: Engine, exporter: Exporter, event: LibraryEv
     val d = event.detection
     val searching by engine.logbook.searching.collectAsState()
     val opener = rememberOpener(engine)
-    val browser = LocalUriHandler.current
+    val browser = rememberSafeUriHandler()
     var review by rememberSaveable(d.id) { mutableStateOf(d.review) }
     var notes by rememberSaveable(d.id) { mutableStateOf(d.notes) }
     var asking by remember { mutableStateOf(false) }
@@ -321,7 +321,7 @@ private fun DetectionDetail(engine: Engine, exporter: Exporter, event: LibraryEv
 @Composable
 private fun UsgsInformation(match: Match, onClose: () -> Unit) {
     val q = match.quake
-    val browser = LocalUriHandler.current
+    val browser = rememberSafeUriHandler()
     val scope = rememberCoroutineScope()
     var details by remember { mutableStateOf<UsgsDetails?>(null) }
     var message by remember { mutableStateOf("") }

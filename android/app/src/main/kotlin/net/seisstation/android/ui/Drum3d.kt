@@ -62,7 +62,19 @@ fun Drum3d(engine: Engine, panel: Boolean, modifier: Modifier = Modifier) {
         }
     }
 
-    Box(modifier) {
+    val camera = if (panel) engine.panelCamera else engine.drumCamera
+    RemoteArea(
+        modifier,
+        hint = "Select: turn and zoom the drum with the arrows",
+        onStep = { right, down, zoomIn ->
+            synchronized(camera) {
+                camera.yaw -= right * 8f
+                camera.pitch = (camera.pitch - down * 8f).coerceIn(-89f, 89f)
+                if (zoomIn != 0) camera.distance = (camera.distance * Math.pow(0.8, zoomIn.toDouble()).toFloat())
+                    .coerceIn(60f, 3000f)
+            }
+        },
+    ) {
         AndroidView(
             factory = { DrumSurface(it).also { made -> surface = made } },
             update = { view ->

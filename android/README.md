@@ -158,3 +158,14 @@ It is slow, so GitHub runs it only when started by hand or when a commit message
 
 Data: U.S. Geological Survey, EarthScope. Maps: Natural Earth. Faults: GEM Global Active Faults
 (CC BY-SA 4.0).
+
+## TV version (Fire TV, Android TV, NVIDIA Shield)
+
+The build produces a second APK, `SeisStation-TV.apk` (artifact `SeisStation-tv`), next to the phone/tablet one. It is the same program with its own app id (`net.seisstation.android.tv`, so both can be installed) and these differences:
+
+- It shows in the TV launcher with a banner and needs neither a touch screen nor a TV-only system.
+- Everything can be reached with a remote: move between buttons with the arrows and press Select. On the map and the 3D drum, move to the view and press **Select**: the arrows then move the map / turn the drum, **Select** again switches the up/down arrows to zoom, **Back** leaves. Fast forward / rewind (Fire TV remote) also zoom.
+- The screen stays on, and the picture is kept away from the edges for TVs that cut them off.
+- Buttons that open file pickers or a web browser (import, export, ShakeMap links, load SAC) show "Not available on this device" instead of failing when the TV has no such app. Fire TV and Shield usually have no file picker, so on a TV use the phone/tablet version for exporting and importing.
+
+Install it the same way as the other APK (sideload with Downloader or `adb install`). **Not tested on a real TV, Fire TV or TV emulator** – only built. Not done on TV: dragging the Split divider (the layout stays at its saved position) and a remote-friendly text-entry layout (typing uses the TV's on-screen keyboard).

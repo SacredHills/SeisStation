@@ -216,7 +216,18 @@ fun MapPanel(engine: Engine, onStation: () -> Unit, modifier: Modifier = Modifie
             Chip("Radius", settings.showRadius) { engine.change { it.copy(showRadius = !it.showRadius) } }
             Chip("Waves", settings.showWaves) { engine.change { it.copy(showWaves = !it.showWaves) } }
         }
-        Box(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF0E1B2C))) {
+        RemoteArea(
+            Modifier.fillMaxWidth().weight(1f).background(Color(0xFF0E1B2C)),
+            hint = "Select: move and zoom the map with the arrows",
+            onStep = { right, down, zoomIn ->
+                memory.moved = true
+                val s = pxPerUnit(memory.zoom)
+                val step = mapSize.width * 0.12f / s
+                memory.centerX = (memory.centerX + right * step).coerceIn(0f, WORLD)
+                memory.centerY = (memory.centerY + down * step).coerceIn(0f, WORLD)
+                memory.zoom = (memory.zoom + zoomIn * 0.5f).coerceIn(MIN_ZOOM, MAX_ZOOM)
+            },
+        ) {
             Canvas(
                 Modifier.fillMaxSize().graphicsLayer().clipToBounds()
                     .semantics { contentDescription = "Earthquake map" }

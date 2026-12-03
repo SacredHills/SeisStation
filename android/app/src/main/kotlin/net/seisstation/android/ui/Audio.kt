@@ -69,6 +69,7 @@ fun AudioPage(engine: Engine, modifier: Modifier) {
     var position by remember { mutableFloatStateOf(player.position()) }
     var note by remember { mutableStateOf("") }
 
+    val safe = rememberSafe()
     val loader = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) scope.launch {
             try {
@@ -140,7 +141,7 @@ fun AudioPage(engine: Engine, modifier: Modifier) {
     Column(modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(DISCLAIMER)
-        OutlinedButton(onClick = { loader.launch(arrayOf("*/*")) }) { Text("Load SAC / miniSEED file…") }
+        OutlinedButton(onClick = { safe { loader.launch(arrayOf("*/*")) } }) { Text("Load SAC / miniSEED file…") }
         if (data.segments.isEmpty()) Note("No data loaded. Load a file, or choose “Audio” on a detection or recording.")
         else {
             val start = data.segments.minOf { it.start }
@@ -175,8 +176,8 @@ fun AudioPage(engine: Engine, modifier: Modifier) {
             }, enabled = samples != null) { Text(if (state == PlayState.PLAYING) "Pause" else "Play") }
             OutlinedButton(onClick = { player.stop() }, enabled = samples != null) { Text("Stop") }
             OutlinedButton(onClick = {
-                saver.launch("sonification_" + Times.format(data.segments.minOf { it.start }, "yyyyMMdd_HHmmss") +
-                    ".wav")
+                safe { saver.launch("sonification_" + Times.format(data.segments.minOf { it.start }, "yyyyMMdd_HHmmss") +
+                    ".wav") }
             }, enabled = samples != null) { Text("Export WAV…") }
         }
         if (data.message.isNotEmpty()) Note(data.message)

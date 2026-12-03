@@ -103,6 +103,7 @@ class Exporter(private val engine: Engine, private val context: Context, private
     @Composable
     fun Dialogs() {
         var format by remember { mutableStateOf(Format.SAC) }
+        val safe = rememberSafe()
         val file = rememberLauncherForActivityResult(
             ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
             if (uri != null) toFile(uri, format)
@@ -110,8 +111,8 @@ class Exporter(private val engine: Engine, private val context: Context, private
         val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
             if (uri != null) toFolder(uri)
         }
-        pickFile = { file.launch(it) }
-        pickFolder = { folder.launch(null) }
+        pickFile = { safe { file.launch(it) } }
+        pickFolder = { safe { folder.launch(null) } }
 
         val current = request
         if (current != null) {
