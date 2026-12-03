@@ -138,7 +138,7 @@ fun AudioPage(engine: Engine, modifier: Modifier) {
         position = player.position()
     }
 
-    Column(modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+    Column(modifier.imePadding().tvVerticalScroll().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(DISCLAIMER)
         OutlinedButton(onClick = { safe { loader.launch(arrayOf("*/*")) } }) { Text("Load SAC / miniSEED file…") }

@@ -251,7 +251,7 @@ private fun DetectionDetail(engine: Engine, exporter: Exporter, event: LibraryEv
     var info by remember { mutableStateOf<Match?>(null) }
     fun save() = engine.logbook.library.update(d.id) { it.copy(review = review, notes = notes) }
 
-    Column(modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+    Column(modifier.imePadding().tvVerticalScroll().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         TextButton(onClick = { save(); engine.openedEvent.value = null }) { Text("‹ All detections") }
         Note("Local detection. It is not a confirmed earthquake and has no magnitude.")

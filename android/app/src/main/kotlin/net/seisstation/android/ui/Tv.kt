@@ -6,6 +6,12 @@ import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
@@ -142,5 +148,29 @@ fun rememberSafeUriHandler(): UriHandler {
                 try { inner.openUri(uri) } catch (_: Exception) { missing(context) }
             }
         }
+    }
+}
+
+/**
+ * A scrolling column that a remote or game controller can walk through: Up and Down move to the next
+ * control, and when there is none left, scroll anyway (so text and notes below can be read).
+ */
+@Composable
+fun Modifier.tvVerticalScroll(): Modifier {
+    val state = rememberScrollState()
+    if (!IS_TV) return verticalScroll(state)
+    val focus = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
+    return verticalScroll(state).onPreviewKeyEvent { e ->
+        val direction = when (e.key) {
+            Key.DirectionDown -> FocusDirection.Down
+            Key.DirectionUp -> FocusDirection.Up
+            else -> return@onPreviewKeyEvent false
+        }
+        if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+        if (focus.moveFocus(direction)) true
+        else if (direction == FocusDirection.Down && state.canScrollForward) {
+            scope.launch { state.animateScrollBy(400f) }; true
+        } else false
     }
 }

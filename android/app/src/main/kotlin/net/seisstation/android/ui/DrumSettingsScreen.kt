@@ -98,7 +98,7 @@ fun DrumSettings(engine: Engine, modifier: Modifier = Modifier) {
     fun drum(change: (DrumConfig) -> DrumConfig) = engine.change { it.copy(drum = change(it.drum).limited()) }
 
     Column(
-        modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
+        modifier.imePadding().tvVerticalScroll().padding(horizontal = 16.dp)
             .widthIn(max = 640.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

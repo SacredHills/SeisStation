@@ -167,7 +167,7 @@ private fun RecordingDetail(engine: Engine, exporter: Exporter, record: Recordin
     var problem by remember { mutableStateOf("") }
     val file = File(record.path)
     val event = record.eventId?.let { engine.logbook.library.event(it) }
-    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+    Column(modifier.tvVerticalScroll().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         TextButton(onClick = back) { Text("‹ All recordings") }
         Text(title(record), fontWeight = FontWeight.Bold, fontSize = 17.sp)

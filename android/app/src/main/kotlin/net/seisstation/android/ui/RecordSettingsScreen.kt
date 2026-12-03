@@ -55,7 +55,7 @@ private fun plain(v: Double) = if (v == v.toLong().toDouble()) v.toLong().toStri
 
 @Composable
 private fun SettingsColumn(modifier: Modifier, content: @Composable () -> Unit) {
-    Column(modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
+    Column(modifier.imePadding().tvVerticalScroll().padding(horizontal = 16.dp)
         .widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 }
 

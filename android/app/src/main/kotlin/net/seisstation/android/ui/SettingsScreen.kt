@@ -4,7 +4,12 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -72,10 +77,19 @@ fun Field(label: String, value: String, onChange: (String) -> Unit, modifier: Mo
 
 @Composable
 fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween) {
+    // the whole row is the control, so a remote can reach it and press Select anywhere on it
+    var focused by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth()
+            .onFocusChanged { focused = it.hasFocus }
+            .border(if (IS_TV && focused) 2.dp else 0.dp, Accent, RoundedCornerShape(6.dp))
+            .toggleable(on, role = Role.Switch, onValueChange = onChange)
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
         Text(label, Modifier.weight(1f))
-        Switch(on, onChange)
+        Switch(on, null)
     }
 }
 
@@ -131,7 +145,7 @@ private fun GeneralSettings(engine: Engine, modifier: Modifier) {
     fun number(text: String) = text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
 
     Column(
-        modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
+        modifier.imePadding().tvVerticalScroll().padding(horizontal = 16.dp)
             .widthIn(max = 640.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
