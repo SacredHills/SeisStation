@@ -86,6 +86,8 @@ fun AppRoot(engine: Engine) {
         var full by rememberSaveable { mutableStateOf(false) }
         SystemBars(hidden = full)
         BackHandler(enabled = full) { full = false }
+        // on a TV, Back from another page goes to the first page before it leaves the app
+        BackHandler(enabled = IS_TV && !full && tab != home) { chosen = home }
 
         CompositionLocalProvider(LocalFullScreen provides FullScreen(full) { full = it }) {
         Scaffold(

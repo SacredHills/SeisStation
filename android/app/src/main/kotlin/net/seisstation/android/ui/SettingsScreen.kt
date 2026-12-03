@@ -68,11 +68,9 @@ fun Note(text: String) = Text(text, color = Muted, fontSize = 13.sp)
 @Composable
 fun Field(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier,
                   number: Boolean = false) {
-    OutlinedTextField(
-        value, onChange, label = { Text(label) }, singleLine = true, modifier = modifier,
-        // latitude and longitude need a minus sign, which the number pad of some keyboards lacks
-        keyboardOptions = KeyboardOptions(keyboardType = if (number) KeyboardType.Number else KeyboardType.Ascii),
-    )
+    // latitude and longitude need a minus sign, which the number pad of some keyboards lacks
+    TvTextField(value, onChange, label, modifier, singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = if (number) KeyboardType.Number else KeyboardType.Ascii))
 }
 
 @Composable

@@ -39,8 +39,7 @@ fun StationsScreen(engine: Engine, onShown: () -> Unit, modifier: Modifier = Mod
 
     Column(modifier) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(search, { search = it }, label = { Text("Search station code") }, singleLine = true,
-                modifier = Modifier.weight(1f))
+            TvTextField(search, { search = it }, "Search station code", Modifier.weight(1f), singleLine = true)
             Button(onClick = { engine.loadStations() }, enabled = !state.loading,
                 modifier = Modifier.padding(start = 8.dp)) { Text("Refresh") }
         }

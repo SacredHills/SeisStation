@@ -278,7 +278,7 @@ private fun DetectionDetail(engine: Engine, exporter: Exporter, event: LibraryEv
                 Chip(r, review == r) { review = r; save() }
             }
         }
-        OutlinedTextField(notes, { notes = it }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())
+        TvTextField(notes, { notes = it }, "Notes", Modifier.fillMaxWidth())
         Button(onClick = { save() }) { Text("Save review") }
 
         Heading("Comparison with the USGS catalogue")

@@ -100,8 +100,7 @@ fun DetectionSettings(engine: Engine, modifier: Modifier) {
             engine.change { it.copy(detector = it.detector.copy(filterEnabled = v)) }
         }
         Entries(low, high, clip)
-        OutlinedTextField(overrides, { overrides = it }, label = { Text("Per-channel overrides (JSON)") },
-            modifier = Modifier.fillMaxWidth())
+        TvTextField(overrides, { overrides = it }, "Per-channel overrides (JSON)", Modifier.fillMaxWidth())
         Note("Example: {\"ENZ\": {\"on_threshold\": 6, \"sta_seconds\": 0.5}}")
         Toggle("Tell me when my Shake detects something", s.localAlerts) { v ->
             if (v && Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)

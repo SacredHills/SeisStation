@@ -6,6 +6,11 @@ import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -174,4 +179,39 @@ fun Modifier.tvVerticalScroll(): Modifier {
             scope.launch { state.animateScrollBy(400f) }; true
         } else false
     }
+}
+
+/**
+ * A text box. On a TV, moving onto it does not open the keyboard: press Select once to type, Done or
+ * Back to stop. On a phone or tablet it is an ordinary text box.
+ */
+@Composable
+fun TvTextField(
+    value: String,
+    onChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = false,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+) {
+    var typing by remember { mutableStateOf(false) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(typing) { if (IS_TV && typing) keyboard?.show() }
+    OutlinedTextField(
+        value, onChange, label = { Text(label) }, singleLine = singleLine,
+        readOnly = IS_TV && !typing,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = KeyboardActions(onAny = { typing = false; keyboard?.hide() }),
+        modifier = modifier
+            .onFocusChanged { if (!it.isFocused) typing = false }
+            .onPreviewKeyEvent { e ->
+                if (!IS_TV) return@onPreviewKeyEvent false
+                val select = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+                when {
+                    !typing && select -> { if (e.type == KeyEventType.KeyDown) typing = true; true }
+                    typing && e.key == Key.Back -> { if (e.type == KeyEventType.KeyUp) { typing = false; keyboard?.hide() }; true }
+                    else -> false
+                }
+            },
+    )
 }

@@ -149,8 +149,7 @@ private fun AddStations(engine: Engine, onDone: () -> Unit) {
         title = { Text("Add stations (${taken.size} of ${StationWatch.MOST})") },
         text = {
             Column {
-                OutlinedTextField(search, { search = it }, label = { Text("Search station code") },
-                    singleLine = true, modifier = Modifier.fillMaxWidth())
+                TvTextField(search, { search = it }, "Search station code", Modifier.fillMaxWidth(), singleLine = true)
                 val note = when {
                     full -> "The list is full. Remove a station to add another."
                     settings.home == null -> "Set your home location first: Settings, or long-press the map."
