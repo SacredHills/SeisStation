@@ -21,6 +21,10 @@ data class Settings(
     val udpPort: Int = 8888,
     val home: Home? = null,
     val radiusKm: Double = 300.0,
+    /** Far from home, list only stations at least [spreadKm] apart; [allWithinKm] around home keep every one. */
+    val spreadStations: Boolean = true,
+    val spreadKm: Double = 16.1,
+    val allWithinKm: Double = 50.0,
     val minMagnitude: Double = 0.0,
     val localOnly: Boolean = false,
     /** How often the earthquake list is fetched from USGS while the app is in use. */
@@ -111,6 +115,9 @@ data class Settings(
             putString("homeLat", home?.latitude?.toString())
             putString("homeLon", home?.longitude?.toString())
             putString("radiusKm", radiusKm.toString())
+            putBoolean("spreadStations", spreadStations)
+            putString("spreadKm", spreadKm.toString())
+            putString("allWithinKm", allWithinKm.toString())
             putString("minMagnitude", minMagnitude.toString())
             putBoolean("localOnly", localOnly)
             putInt("quakeSeconds", quakeSeconds)
@@ -206,6 +213,9 @@ data class Settings(
                 udpPort = p.getInt("udpPort", d.udpPort),
                 home = if (lat != null && lon != null) Home(lat, lon) else null,
                 radiusKm = number("radiusKm", d.radiusKm),
+                spreadStations = p.getBoolean("spreadStations", d.spreadStations),
+                spreadKm = number("spreadKm", d.spreadKm),
+                allWithinKm = number("allWithinKm", d.allWithinKm),
                 minMagnitude = number("minMagnitude", d.minMagnitude),
                 localOnly = p.getBoolean("localOnly", d.localOnly),
                 quakeSeconds = p.getInt("quakeSeconds", d.quakeSeconds).coerceIn(15, 3600),

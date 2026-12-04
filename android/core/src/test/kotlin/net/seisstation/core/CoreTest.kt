@@ -36,6 +36,19 @@ class CoreTest {
         }
     }
 
+    @Test fun stationsAreSpreadOut() {
+        fun st(code: String, lat: Double, lon: Double, d: Double) = RemoteStation("AM", code, "00", "EHZ", lat, lon, d)
+        val list = listOf(
+            st("FAR", 34.6, -117.0, 66.0), st("NEAR", 34.0, -117.0, 1.0),
+            st("CLOSE", 34.01, -117.0, 2.0),   // about 1 km from NEAR
+            st("OK", 34.2, -117.0, 22.0),      // about 22 km from NEAR
+            st("FARTWIN", 34.605, -117.0, 66.5), // about 0.5 km from FAR
+        )
+        assertEquals(listOf("NEAR", "OK", "FAR"), list.spreadOut(16.09).map { it.code })
+        // everything within 30 km is kept, the twin far away is still dropped
+        assertEquals(listOf("NEAR", "CLOSE", "OK", "FAR"), list.spreadOut(16.09, 30.0).map { it.code })
+        assertEquals(5, list.spreadOut(0.0).size)
+    }
     @Test fun decodesSteim2() = checkDecoding("steim2")
     @Test fun decodesSteim1() = checkDecoding("steim1")
     @Test fun decodesLittleEndian() = checkDecoding("steim2le")

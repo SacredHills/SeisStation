@@ -202,6 +202,30 @@ private fun GeneralSettings(engine: Engine, modifier: Modifier) {
         }) { Text("Save location") }
         if (homeMessage.isNotEmpty()) Note(homeMessage)
 
+        Heading("Stations")
+        Note("Only stations that are streaming now are listed. Far from home, a station is listed only if it is " +
+            "at least the spacing below from every nearer one; every station close to home is kept.")
+        Toggle("Space stations out", s.spreadStations) { on ->
+            engine.change { it.copy(spreadStations = on) }
+            engine.loadStations()
+        }
+        var spread by rememberSaveable { mutableStateOf("%.1f".format(java.util.Locale.ROOT, s.spreadKm)) }
+        var allWithin by rememberSaveable { mutableStateOf("%.0f".format(java.util.Locale.ROOT, s.allWithinKm)) }
+        Field("Minimum spacing (km; 10 miles is 16.1)", spread, { spread = it }, number = true)
+        Field("Keep every station within (km of home)", allWithin, { allWithin = it }, number = true)
+        var spreadMessage by remember { mutableStateOf("") }
+        Button(onClick = {
+            val a = number(spread)
+            val b = number(allWithin)
+            spreadMessage = if (a == null || a < 0 || b == null || b < 0) "Enter numbers of 0 or more"
+            else {
+                engine.change { it.copy(spreadKm = a, allWithinKm = b) }
+                engine.loadStations()
+                "Saved; the station list is being refreshed"
+            }
+        }) { Text("Save station spacing") }
+        if (spreadMessage.isNotEmpty()) Note(spreadMessage)
+
         Heading("Earthquake list")
         Note("Check USGS for new earthquakes every")
         ChipRow {

@@ -554,7 +554,7 @@ class Engine(private val context: Context) {
                     Stations.parse(
                         Http.get(Stations.url(home.latitude, home.longitude, s.radiusKm, now), 90_000),
                         home.latitude, home.longitude, live,
-                    )
+                    ).let { if (s.spreadStations) it.spreadOut(s.spreadKm, s.allWithinKm) else it }
                 }
                 StationState(list, error = if (list.isEmpty()) "No stations are streaming within this radius" else null)
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -564,7 +564,8 @@ class Engine(private val context: Context) {
             }
             // a changed location starts its own request, which replaces this one
             val latest = settings.value
-            if (latest.home == home && latest.radiusKm == s.radiusKm) {
+            if (latest.home == home && latest.radiusKm == s.radiusKm && latest.spreadStations == s.spreadStations &&
+                latest.spreadKm == s.spreadKm && latest.allWithinKm == s.allWithinKm) {
                 stations.value = result
                 updateMonitor()
             }

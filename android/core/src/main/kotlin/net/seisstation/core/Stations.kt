@@ -17,6 +17,21 @@ data class RemoteStation(
     val request: StreamRequest get() = StreamRequest(network, code, "$location$channel.D")
 }
 
+/**
+ * Every station within [keepAllKm] of home is kept. Further out a station is kept only if it is at least
+ * [minKm] from every station kept before it, nearest first, so a crowded area gives one station per
+ * neighbourhood instead of dozens that see the same ground. A [minKm] of 0 keeps everything.
+ */
+fun List<RemoteStation>.spreadOut(minKm: Double, keepAllKm: Double = 0.0): List<RemoteStation> {
+    if (minKm <= 0.0) return this
+    val kept = ArrayList<RemoteStation>()
+    for (s in sortedBy { it.distanceKm }) {
+        if (s.distanceKm <= keepAllKm ||
+            kept.none { Geo.distanceKm(it.latitude, it.longitude, s.latitude, s.longitude) < minKm }) kept += s
+    }
+    return kept
+}
+
 object Stations {
     const val SERVICE = "https://service.earthscope.org/fdsnws/station/1/query"
     const val SERVER = "rtserve.earthscope.org"
