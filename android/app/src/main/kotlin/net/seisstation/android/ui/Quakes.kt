@@ -78,7 +78,7 @@ fun LatestQuake(engine: Engine, modifier: Modifier = Modifier) {
         }
     }
     // a new earthquake is announced right here, over the text it will replace
-    AlertBanner(engine, Modifier.matchParentSize())
+    if (!IS_TV) AlertBanner(engine, Modifier.matchParentSize())
     }
 }
 

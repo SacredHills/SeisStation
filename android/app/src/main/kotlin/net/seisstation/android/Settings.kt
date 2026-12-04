@@ -25,6 +25,8 @@ data class Settings(
     val localOnly: Boolean = false,
     /** How often the earthquake list is fetched from USGS while the app is in use. */
     val quakeSeconds: Int = 60,
+    /** Size of the whole interface on a TV, which is seen from a distance and has far more pixels. */
+    val tvScale: Float = 0.7f,
     val alertsOn: Boolean = false,
     /** A banner and a notification when your own Shake detects something strong enough. */
     val localAlerts: Boolean = true,
@@ -112,6 +114,7 @@ data class Settings(
             putString("minMagnitude", minMagnitude.toString())
             putBoolean("localOnly", localOnly)
             putInt("quakeSeconds", quakeSeconds)
+            putFloat("tvScale", tvScale)
             putBoolean("alertsOn", alertsOn)
             putBoolean("localAlerts", localAlerts)
             putString("localMinRatio", localMinRatio.toString())
@@ -206,6 +209,7 @@ data class Settings(
                 minMagnitude = number("minMagnitude", d.minMagnitude),
                 localOnly = p.getBoolean("localOnly", d.localOnly),
                 quakeSeconds = p.getInt("quakeSeconds", d.quakeSeconds).coerceIn(15, 3600),
+                tvScale = p.getFloat("tvScale", d.tvScale).coerceIn(0.4f, 1.2f),
                 alertsOn = p.getBoolean("alertsOn", d.alertsOn),
                 localAlerts = p.getBoolean("localAlerts", d.localAlerts),
                 localMinRatio = number("localMinRatio", d.localMinRatio),

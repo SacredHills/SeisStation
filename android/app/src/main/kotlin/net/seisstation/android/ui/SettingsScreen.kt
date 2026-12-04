@@ -297,6 +297,17 @@ private fun GeneralSettings(engine: Engine, modifier: Modifier) {
             engine.mapView.moved = false
             engine.change { it.copy(followNewest = on) }
         }
+        if (IS_TV) {
+            Heading("TV")
+            Note("Interface size: smaller shows more, including a bigger map")
+            ChipRow {
+                listOf(0.5f, 0.6f, 0.7f, 0.85f, 1f).forEach { v ->
+                    Chip("%.0f%%".format(v * 100), kotlin.math.abs(s.tvScale - v) < 0.01f) {
+                        engine.change { it.copy(tvScale = v) }
+                    }
+                }
+            }
+        }
         Toggle("Keep the screen on", s.keepScreenOn) { on -> engine.change { it.copy(keepScreenOn = on) } }
 
         Heading("About")

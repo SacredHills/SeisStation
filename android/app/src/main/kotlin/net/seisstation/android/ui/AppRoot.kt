@@ -10,6 +10,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,6 +72,16 @@ private enum class Tab(val label: String, val icon: Int) {
 /** Phones get one view per tab; tablets show everything on one dashboard. */
 @Composable
 fun AppRoot(engine: Engine) {
+    // a TV shows far more pixels from further away: its size is chosen in Settings
+    val scale = if (IS_TV) engine.settings.collectAsState().value.tvScale else 1f
+    val base = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(base.density * scale, base.fontScale)) {
+        AppContent(engine)
+    }
+}
+
+@Composable
+private fun AppContent(engine: Engine) {
     SeisTheme {
         val tablet = (IS_TV || LocalConfiguration.current.smallestScreenWidthDp >= 600)
         val tabs = if (tablet) listOf(Tab.DASHBOARD, Tab.DRUM, Tab.MAP, Tab.WATCH, Tab.EVENTS, Tab.STATIONS,
@@ -177,14 +189,14 @@ fun AppRoot(engine: Engine) {
                         }
                     }
                 }
-                Column(Modifier.align(Alignment.TopCenter)) {
+                Column(if (IS_TV) Modifier.align(Alignment.TopEnd).fillMaxWidth(0.42f) else Modifier.align(Alignment.TopCenter)) {
                     DetectionBanner(engine) {
                         engine.eventsPage.value = EventsPage.DETECTIONS
                         engine.openedEvent.value = it.id
                         chosen = Tab.EVENTS
                     }
                     // the map screens show a new earthquake over their latest-quake text
-                    val onMap = tab == Tab.QUAKES || tab == Tab.MAP || tab == Tab.DASHBOARD
+                    val onMap = !IS_TV && tab == Tab.QUAKES || tab == Tab.MAP || tab == Tab.DASHBOARD
                     if (!onMap) AlertBanner(engine, Modifier.fillMaxWidth())
                     // the map already says it, so the banner is for the other screens
                     if (!onMap) PossibleBanner(engine) { e ->
@@ -224,10 +236,10 @@ private fun Dashboard(engine: Engine, onChooseStation: () -> Unit, modifier: Mod
         val map: @Composable (Modifier) -> Unit = { MapPanel(engine, {}, it) }
         val list: @Composable (Modifier) -> Unit = { QuakeList(engine, it) }
         if (maxWidth > maxHeight) {
-            Split(engine, "side", 0.58f, stacked = false, Modifier.fillMaxSize(), signals) { m ->
+            Split(engine, "side", if (IS_TV) 0.5f else 0.58f, stacked = false, Modifier.fillMaxSize(), signals) { m ->
                 Column(m) {
                     LatestQuake(engine)
-                    Split(engine, "map", 0.545f, stacked = true, Modifier.fillMaxWidth().weight(1f), map, list)
+                    Split(engine, "map", if (IS_TV) 0.75f else 0.545f, stacked = true, Modifier.fillMaxWidth().weight(1f), map, list)
                 }
             }
         } else {
