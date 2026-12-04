@@ -169,3 +169,7 @@ The build produces a second APK, `SeisStation-TV.apk` (artifact `SeisStation-tv`
 - Buttons that open file pickers or a web browser (import, export, ShakeMap links, load SAC) show "Not available on this device" instead of failing when the TV has no such app. Fire TV and Shield usually have no file picker, so on a TV use the phone/tablet version for exporting and importing.
 
 Install it the same way as the other APK (sideload with Downloader or `adb install`). **Not tested on a real TV, Fire TV or TV emulator** – only built. Not done on TV: dragging the Split divider (the layout stays at its saved position) and a remote-friendly text-entry layout (typing uses the TV's on-screen keyboard).
+
+### Follow mode and possible earthquakes
+
+With **Follow** on, a possible earthquake found by your watched stations takes the map to its spot so you can see the waves coming. After a minute the map goes back to where it was, unless a listed (USGS) earthquake has arrived, which takes over. The old "Latest" button is gone: Follow does the same.

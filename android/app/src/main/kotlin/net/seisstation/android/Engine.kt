@@ -67,6 +67,12 @@ class MapMemory {
     var moved by mutableStateOf(false)
     var followed = ""
     var followedEstimate = 0
+
+    /** Where the view was before a possible earthquake took it, and when it should go back (0 = not waiting). */
+    var beforeX = 0f
+    var beforeY = 0f
+    var beforeZoom = 0f
+    var holdUntil = 0.0
     var lastSelected = ""
 }
 

@@ -132,6 +132,7 @@ fun MapPanel(engine: Engine, onStation: () -> Unit, modifier: Modifier = Modifie
     LaunchedEffect(newest?.id) {
         if (newest != null && newest.id != memory.followed) {
             memory.followed = newest.id
+            memory.holdUntil = 0.0      // a listed earthquake arrived: the view stays on it
             if (selected == null && settings.followNewest && !memory.moved) show(newest.latitude, newest.longitude, 4f)
         }
     }
@@ -150,7 +151,27 @@ fun MapPanel(engine: Engine, onStation: () -> Unit, modifier: Modifier = Modifie
             System.currentTimeMillis() / 1000.0 - latest.updated < NOTICE_SECONDS) {
             memory.followedEstimate = stamp
             if (selected == null && settings.followNewest && !memory.moved) {
+                // remember where the view was, once, to go back after a minute
+                if (memory.holdUntil == 0.0) {
+                    memory.beforeX = memory.centerX; memory.beforeY = memory.centerY; memory.beforeZoom = memory.zoom
+                }
+                memory.holdUntil = System.currentTimeMillis() / 1000.0 + HOLD_SECONDS
                 memory.centerX = worldX(latest.longitude); memory.centerY = worldY(latest.latitude); memory.zoom = 4.8f
+            }
+        }
+    }
+
+    // a minute after the last estimate, and if no listed earthquake has arrived meanwhile, go back
+    val following by rememberUpdatedState(settings.followNewest && !memory.moved && selected == null)
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000)
+            val until = memory.holdUntil
+            if (until > 0 && System.currentTimeMillis() / 1000.0 >= until) {
+                memory.holdUntil = 0.0
+                if (following) {
+                    memory.centerX = memory.beforeX; memory.centerY = memory.beforeY; memory.zoom = memory.beforeZoom
+                }
             }
         }
     }
@@ -192,14 +213,6 @@ fun MapPanel(engine: Engine, onStation: () -> Unit, modifier: Modifier = Modifie
             settings.home?.let { home ->
                 AssistChip(onClick = { memory.moved = true; show(home.latitude, home.longitude, 6f) },
                     label = { Text("Home") })
-            }
-            newest?.let { q ->
-                // "Latest" also ends the pause after moving the map yourself
-                AssistChip(onClick = {
-                    memory.moved = false
-                    engine.selectedQuake.value = null
-                    show(q.latitude, q.longitude, 5f)
-                }, label = { Text("Latest") })
             }
             // lit while the map will move to new earthquakes
             val following = settings.followNewest && !memory.moved
@@ -433,6 +446,9 @@ private data class WaveSource(val latitude: Double, val longitude: Double, val o
 }
 
 private const val NOTICE_SECONDS = 120.0
+
+/** How long the map stays on a possible earthquake in follow mode. */
+private const val HOLD_SECONDS = 60.0
 private const val CIRCLE_MAGNITUDE = 2.5
 private const val NEAR_KM = 1500.0
 private val PWave = Color(0xFF38BDF8)
