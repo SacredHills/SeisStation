@@ -79,6 +79,24 @@ def parse_station_text(text: str, latitude: float, longitude: float,
     return sorted((s for _, s in best.values()), key=lambda s: s.distance_km)
 
 
+def spread_out(stations: list[RemoteStation], min_km: float, keep_all_km: float = 0.0) -> list[RemoteStation]:
+    """Every station within ``keep_all_km`` of home is kept. Further out a station is kept only if it is at
+    least ``min_km`` from every station kept before it, nearest first: a crowded area gives one station per
+    neighbourhood instead of dozens that see the same ground. A ``min_km`` of 0 keeps everything."""
+    ordered = sorted(stations, key=lambda s: s.distance_km)
+    if min_km <= 0 or not ordered:
+        return ordered
+    lats = np.array([s.latitude for s in ordered])
+    lons = np.array([s.longitude for s in ordered])
+    nearest = np.full(len(ordered), np.inf)           # from each station to the closest one kept
+    kept: list[RemoteStation] = []
+    for i, s in enumerate(ordered):
+        if s.distance_km <= keep_all_km or nearest[i] >= min_km:
+            kept.append(s)
+            nearest = np.minimum(nearest, distances_km(lats[i:i + 1], lons[i:i + 1], lats, lons)[0])
+    return kept
+
+
 def choose(stations: list[RemoteStation], count: int, radius_km: float) -> list[RemoteStation]:
     """Nearby stations that are spread out: locating a source needs different directions.
 

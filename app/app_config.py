@@ -133,7 +133,12 @@ SCHEMA: dict[str, tuple[str, tuple[Field, ...]]] = {
            help="Streams open real-time data from EarthScope (USGS and regional networks)."),
         _f("radius_km", "Search radius around your station (km)", 400.0, lo=1, hi=20040,
            help="20040 km reaches the whole world."),
-        _f("max_stations", "Number of stations (0 = all in the radius)", 30, lo=0, hi=1000000,
+        _f("spread_stations", "Space stations out", True,
+           help="Only stations that are streaming are used. Beyond the keep-all radius, a station is used only if "
+                "it is at least the spacing from every nearer one."),
+        _f("spread_km", "Minimum spacing between stations (km; 10 miles is 16.1)", 16.1, lo=0, hi=20040),
+        _f("keep_all_km", "Use every station within (km of your station)", 50.0, lo=0, hi=20040),
+        _f("max_stations", "Number of stations (0 = all that remain)", 0, lo=0, hi=1000000,
            help="Many stations take longer to connect and use more network, processor and memory."),
         _f("min_stations", "Stations needed to estimate an earthquake", 5, lo=4, hi=1000,
            help="Fewer finds smaller events but gives more false estimates."),

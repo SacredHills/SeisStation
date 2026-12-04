@@ -13,7 +13,7 @@ from app.network import associator
 from app.network.monitor import NetworkMonitor
 from app.network.picker import Picker
 from app.network.seedlink import NetworkSource
-from app.network.stations import RemoteStation, StationError, choose, parse_station_text
+from app.network.stations import RemoteStation, StationError, choose, parse_station_text, spread_out
 from app.utilities.unit_conversion import haversine_km
 from conftest import noise, segment, wait_for
 
@@ -232,3 +232,13 @@ def test_far_away_noise_does_not_hide_a_nearby_source():
             break
     found = monitor.current_estimates()
     assert found and abs(found[0].latitude - 36.9) < 0.2 and abs(found[0].longitude + 119.0) < 0.2
+
+
+def test_stations_are_spaced_out_beyond_the_keep_all_radius():
+    def st(code, lat, d):
+        return RemoteStation("AM", code, "00", "EHZ", lat, -117.0, 100, d)
+    stations = [st("FAR", 34.6, 66.0), st("NEAR", 34.0, 1.0), st("CLOSE", 34.01, 2.0),     # CLOSE: 1 km from NEAR
+                st("OK", 34.2, 22.0), st("FARTWIN", 34.605, 66.5)]                          # FARTWIN: 0.5 km from FAR
+    assert [s.code for s in spread_out(stations, 16.09)] == ["NEAR", "OK", "FAR"]
+    assert [s.code for s in spread_out(stations, 16.09, 30.0)] == ["NEAR", "CLOSE", "OK", "FAR"]
+    assert len(spread_out(stations, 0)) == 5

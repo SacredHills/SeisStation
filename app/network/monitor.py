@@ -13,7 +13,7 @@ from app.models.waveform import Segment
 from app.network import associator
 from app.network.picker import Picker
 from app.network.seedlink import NetworkSource
-from app.network.stations import choose, fetch_stations, live_streams
+from app.network.stations import spread_out, choose, fetch_stations, live_streams
 from app.utilities.unit_conversion import KM_PER_DEGREE, haversine_km
 
 log = logging.getLogger(__name__)
@@ -109,6 +109,8 @@ class NetworkMonitor:
                     available = None
                 found = self.fetch(cfg["station_url"], self._home.latitude, self._home.longitude,
                                    cfg["radius_km"], self.clock(), available)
+                if cfg["spread_stations"]:
+                    found = spread_out(found, cfg["spread_km"], cfg["keep_all_km"])
                 stations = choose(found, cfg["max_stations"], cfg["radius_km"])
                 if stations:
                     break

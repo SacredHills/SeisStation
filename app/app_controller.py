@@ -126,7 +126,7 @@ class AppController:
             self.db.backups_to_keep = self.settings.get("storage", "backups_to_keep")
         if section == "network" and "enabled" in keys and not self.settings.get("network", "enabled"):
             self.show_station("")
-        restart = {"enabled", "radius_km", "max_stations", "trigger_ratio", "server", "port", "station_url"}
+        restart = {"enabled", "radius_km", "max_stations", "spread_stations", "spread_km", "keep_all_km", "trigger_ratio", "server", "port", "station_url"}
         moved = section == "station" and {"latitude", "longitude"} & set(keys)
         if (section == "network" and restart & set(keys)) or (moved and self.settings.get("network", "enabled")):
             self.apply_network()
