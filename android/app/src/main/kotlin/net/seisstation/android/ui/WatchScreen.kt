@@ -158,8 +158,10 @@ private fun AddStations(engine: Engine, onDone: () -> Unit) {
                     else -> "Streaming within %,.0f km, nearest first".format(settings.radiusKm)
                 }
                 Text(note, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 4.dp))
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
-                    items(if (full) emptyList() else shown, key = { it.key }) { station ->
+                // an ordinary column, not a lazy one: a remote can only step to rows that exist, and a very long
+                // list is cut at 400 on a TV (search to narrow it)
+                Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).tvVerticalScroll()) {
+                    (if (full) emptyList() else if (IS_TV) shown.take(400) else shown).forEach { station ->
                         Column(
                             Modifier.fillMaxWidth().tvClickable {
                                 engine.change { s ->
