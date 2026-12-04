@@ -493,6 +493,7 @@ class WebMap(QWidget):
 
 WAVE_FRAME_MS = 50                # how often the wave circles move (20 times a second)
 NOTICE_SECONDS = 120              # how long "Possible earthquake" stays above the map
+HOLD_SECONDS = 60                 # how long a following map stays on a possible earthquake
 NEAR_KM = 1500.0                  # smaller events this close to the station get circles too
 NO_LIMIT = -1                     # database searches return everything that matches
 MANY_STATIONS = 200               # beyond this, station markers are redrawn less often
@@ -515,6 +516,7 @@ class MapView(QWidget):
         self.newest = None                   # the latest earthquake this view and its filters show
         self.blink_on = False
         self._data_key = None
+        self._held = None                      # the possible earthquake the view is staying on
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
         self.tabs = QTabBar()
@@ -701,6 +703,7 @@ class MapView(QWidget):
             if len(states) <= MANY_STATIONS or len(states) != self._station_count or self._station_tick >= 6:
                 self._station_tick, self._station_count = 0, len(states)
                 self.map.set_stations(map_data.station_geojson(states))
+        self.follow_estimate(now, monitor)
         waves = self.move_waves(now)
         lines = []
         if self.settings.get("network", "enabled"):
@@ -891,6 +894,28 @@ class MapView(QWidget):
             text = "Set the station latitude and longitude in Settings → Station to use the local map. " + text
         if text != self.status.text():
             self.status.setText(text)
+
+    def follow_estimate(self, now: float, monitor) -> None:
+        """In a following mode, a new possible earthquake takes the view for a minute, or until a listed
+        earthquake arrives, then the map goes back to its usual view."""
+        if self.map is None or self.settings.get("map", "auto_zoom") not in ("follow_newest", "automatic") \
+                or self.zoom.suspended or self.selected_event is not None:
+            self._held = None
+            return
+        recent = [e for e in monitor.current_estimates() if now - e.updated < HOLD_SECONDS]
+        listed = self.newest.time if self.newest else 0.0
+        recent = [e for e in recent if listed < e.origin - 60]       # a listed report of it takes over
+        if recent:
+            e = max(recent, key=lambda item: item.updated)
+            key = e.ident or round(e.origin)
+            if key != self._held:
+                self._held = key
+                west, south, east, north = map_data.fit_bounds([(e.longitude, e.latitude)])
+                self.map.fit(west - 5, south - 5, east + 5, north + 5)
+        elif self._held is not None:
+            self._held = None
+            self.zoom.reset()                  # the usual view returns
+            self.refresh()
 
     def refresh(self, force: bool = False) -> None:
         self._show_filters()

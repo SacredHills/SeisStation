@@ -6,6 +6,7 @@ First version: UDP DATACAST and SeedLink acquisition, simulation mode, waveform 
 mechanical drum, STA/LTA detection and alerts, recording with SAC/miniSEED/CSV export and import,
 sonification, USGS catalogue, maps and tentative matching, settings, Windows and Linux packaging.
 
+* Map (Follow / Automatic zoom): a possible earthquake takes the view for a minute, then the usual view returns; a listed report of it takes over at once.
 * Live stations: only streaming stations are used; beyond a keep-all radius (default 50 km) a station is used only if it is at least 16.1 km (10 miles) from every nearer one (Settings → Live Stations); the station count now defaults to all that remain.
 * Drum turns the other way by default, free camera movement, needle centering, clearer paper lines.
 * Fixed newly written trace being invisible in some 3D drum views.

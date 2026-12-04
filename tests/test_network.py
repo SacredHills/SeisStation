@@ -242,3 +242,23 @@ def test_stations_are_spaced_out_beyond_the_keep_all_radius():
     assert [s.code for s in spread_out(stations, 16.09)] == ["NEAR", "OK", "FAR"]
     assert [s.code for s in spread_out(stations, 16.09, 30.0)] == ["NEAR", "CLOSE", "OK", "FAR"]
     assert len(spread_out(stations, 0)) == 5
+
+
+def test_following_map_stays_on_a_possible_earthquake_for_a_minute():
+    from types import SimpleNamespace as NS
+    from app.ui.map_view import MapView
+    fits, refreshed, resets = [], [], []
+    estimate = NS(origin=1000.0, latitude=34.0, longitude=-117.0, updated=1010.0, ident="x")
+    view = NS(map=NS(fit=lambda *box: fits.append(box)), selected_event=None, newest=None, _held=None,
+              settings=NS(get=lambda *a: "follow_newest"), zoom=NS(suspended=False, reset=lambda: resets.append(1)),
+              refresh=lambda: refreshed.append(1))
+    monitor = NS(current_estimates=lambda: [estimate])
+    MapView.follow_estimate(view, 1020.0, monitor)
+    MapView.follow_estimate(view, 1030.0, monitor)
+    assert len(fits) == 1 and not refreshed                       # went there once
+    MapView.follow_estimate(view, 1080.0, monitor)                # a minute after the last estimate
+    assert resets and refreshed
+    view._held = None
+    view.newest = NS(time=990.0)                                  # a listed report of the same event
+    MapView.follow_estimate(view, 1020.0, monitor)
+    assert len(fits) == 1
