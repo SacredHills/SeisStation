@@ -167,7 +167,7 @@ fun AudioPage(engine: Engine, modifier: Modifier) {
             }
             drawLine(Color.White, Offset(position * size.width, 0f), Offset(position * size.width, size.height), 3f)
         }
-        Slider(position.coerceIn(0f, 1f), { position = it; player.seek(it) }, enabled = samples != null,
+        TvSlider(position.coerceIn(0f, 1f), { position = it; player.seek(it) }, enabled = samples != null,
             modifier = Modifier.semantics { contentDescription = "Audio position" })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = {

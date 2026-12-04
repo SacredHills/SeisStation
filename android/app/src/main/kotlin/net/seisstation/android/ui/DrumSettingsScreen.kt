@@ -116,7 +116,7 @@ fun DrumSettings(engine: Engine, modifier: Modifier = Modifier) {
         Heading("Trace (both drums)")
         Text("Amplitude gain ×%.3g".format(s.drumGain), color = Muted, fontSize = 13.sp)
         // a slider over a logarithmic scale, from a tenth to a hundred times
-        Slider(
+        TvSlider(
             value = (ln(s.drumGain.toDouble().coerceIn(0.1, 100.0)) / ln(10.0)).toFloat(),
             onValueChange = { v -> engine.change { it.copy(drumGain = 10.0.pow(v.toDouble()).toFloat()) } },
             valueRange = -1f..2f,
@@ -145,7 +145,7 @@ fun DrumSettings(engine: Engine, modifier: Modifier = Modifier) {
         var opacity by remember(d.gridOpacity) { mutableStateOf(d.gridOpacity.toFloat()) }
         Text("Grid opacity %.0f%%".format(opacity * 100), color = Muted, fontSize = 13.sp)
         // saved when you let go, so the chart is not ruled again at every step
-        Slider(
+        TvSlider(
             value = opacity,
             onValueChange = { opacity = it },
             onValueChangeFinished = { drum { it.copy(gridOpacity = opacity.toDouble()) } },

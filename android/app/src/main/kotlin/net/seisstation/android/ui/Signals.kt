@@ -291,7 +291,7 @@ fun SpectrogramPanel(engine: Engine, modifier: Modifier = Modifier) {
     Column(modifier) {
         Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Spectrogram sensitivity", color = Muted, fontSize = 12.sp)
-            Slider(
+            TvSlider(
                 value = settings.sensitivityDb,
                 onValueChange = { v -> engine.change { it.copy(sensitivityDb = v) } },
                 valueRange = -40f..40f,

@@ -64,7 +64,7 @@ fun ReplayScreen(engine: Engine, replay: Replay, modifier: Modifier) {
         }
         Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = { replay.toggle() }) { Text(if (replay.playing) "Pause" else "Play") }
-            Slider(
+            TvSlider(
                 value = ((replay.position - replay.start) / replay.length).toFloat().coerceIn(0f, 1f),
                 onValueChange = { replay.seek(replay.start + it * replay.length) },
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp)

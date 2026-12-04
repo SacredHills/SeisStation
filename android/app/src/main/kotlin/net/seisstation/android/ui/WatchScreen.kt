@@ -116,7 +116,7 @@ fun WatchScreen(engine: Engine, onShown: () -> Unit, modifier: Modifier = Modifi
                     StationTrace(engine, buffer, spectrogram, sensitivity, Modifier.fillMaxWidth().height(150.dp))
                     if (spectrogram) Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Sensitivity", color = Muted, fontSize = 12.sp)
-                        Slider(
+                        TvSlider(
                             value = sensitivity,
                             onValueChange = { v ->
                                 engine.change { it.copy(watchSensitivity = it.watchSensitivity + (station.key to v)) }

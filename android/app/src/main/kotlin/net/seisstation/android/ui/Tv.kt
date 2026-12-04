@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
+import androidx.compose.material3.Slider
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
@@ -169,13 +170,14 @@ fun Modifier.tvVerticalScroll(): Modifier {
     val scope = rememberCoroutineScope()
     return verticalScroll(state).onPreviewKeyEvent { e ->
         val direction = when (e.key) {
-            Key.DirectionDown -> FocusDirection.Down
-            Key.DirectionUp -> FocusDirection.Up
+            // in reading order, so no button is jumped over (a sideways search skips narrow ones)
+            Key.DirectionDown -> FocusDirection.Next
+            Key.DirectionUp -> FocusDirection.Previous
             else -> return@onPreviewKeyEvent false
         }
         if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
         if (focus.moveFocus(direction)) true
-        else if (direction == FocusDirection.Down && state.canScrollForward) {
+        else if (direction == FocusDirection.Next && state.canScrollForward) {
             scope.launch { state.animateScrollBy(400f) }; true
         } else false
     }
@@ -213,5 +215,32 @@ fun TvTextField(
                     else -> false
                 }
             },
+    )
+}
+
+/**
+ * A slider that Left/Right change. A plain slider keeps Up and Down for itself, so a remote gets stuck on
+ * it: here they move on to the next control instead.
+ */
+@Composable
+fun TvSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    onValueChangeFinished: (() -> Unit)? = null,
+) {
+    val focus = LocalFocusManager.current
+    Slider(
+        value, onValueChange,
+        modifier = modifier.onPreviewKeyEvent { e ->
+            if (!IS_TV || (e.key != Key.DirectionUp && e.key != Key.DirectionDown)) return@onPreviewKeyEvent false
+            if (e.type == KeyEventType.KeyDown) {
+                focus.moveFocus(if (e.key == Key.DirectionDown) FocusDirection.Next else FocusDirection.Previous)
+            }
+            true
+        },
+        enabled = enabled, valueRange = valueRange, onValueChangeFinished = onValueChangeFinished,
     )
 }
