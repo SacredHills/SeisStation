@@ -63,7 +63,8 @@ fun Split(
     first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit,
 ) {
     val settings by engine.settings.collectAsState()
-    val saved = settings.splits[name] ?: usual
+    // a remote cannot drag a divider: on a TV the parts keep their usual sizes and there is no handle
+    val saved = if (IS_TV) usual else settings.splits[name] ?: usual
     var share by remember(name) { mutableFloatStateOf(saved) }
     LaunchedEffect(name, saved) { share = saved }
     var room by remember { mutableIntStateOf(0) }
@@ -95,11 +96,11 @@ fun Split(
     val sized = modifier.onSizeChanged { room = if (stacked) it.height else it.width }
     if (stacked) Column(sized) {
         first(Modifier.fillMaxWidth().weight(share))
-        handle()
+        if (!IS_TV) handle()
         second(Modifier.fillMaxWidth().weight(1f - share))
     } else Row(sized) {
         first(Modifier.fillMaxHeight().weight(share))
-        handle()
+        if (!IS_TV) handle()
         second(Modifier.fillMaxHeight().weight(1f - share))
     }
 }

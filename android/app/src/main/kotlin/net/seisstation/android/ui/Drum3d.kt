@@ -101,6 +101,7 @@ fun Drum3d(engine: Engine, panel: Boolean, modifier: Modifier = Modifier) {
             },
             modifier = Modifier.fillMaxSize().clipToBounds(),
         )
+        if (!IS_TV) {
         val rotated = if (panel) settings.panelRotated else settings.drumRotated
         OutlinedButton(
             onClick = {
@@ -113,5 +114,6 @@ fun Drum3d(engine: Engine, panel: Boolean, modifier: Modifier = Modifier) {
             modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
                 .semantics { stateDescription = if (rotated) "On its side" else "Level" },
         ) { Text("Rotate drum") }
+        }
     }
 }

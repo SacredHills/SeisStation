@@ -113,6 +113,13 @@ fun DrumSettings(engine: Engine, modifier: Modifier = Modifier) {
             engine.change { it.copy(drumOnLive = on) }
         }
 
+        Toggle("Rotate the drum: lay it on its side", s.drumRotated) { on ->
+            engine.change { it.copy(drumRotated = on) }
+        }
+        if (!tablet) Toggle("Rotate the drum on the Live screen too", s.panelRotated) { on ->
+            engine.change { it.copy(panelRotated = on) }
+        }
+
         Heading("Trace (both drums)")
         Text("Amplitude gain ×%.3g".format(s.drumGain), color = Muted, fontSize = 13.sp)
         // a slider over a logarithmic scale, from a tenth to a hundred times

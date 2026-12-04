@@ -10,6 +10,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.foundation.background
@@ -75,7 +76,11 @@ fun AppRoot(engine: Engine) {
     // a TV shows far more pixels from further away: its size is chosen in Settings
     val scale = if (IS_TV) engine.settings.collectAsState().value.tvScale else 1f
     val base = LocalDensity.current
-    CompositionLocalProvider(LocalDensity provides Density(base.density * scale, base.fontScale)) {
+    CompositionLocalProvider(
+        LocalDensity provides Density(base.density * scale, base.fontScale),
+        // buttons and chips need no touch-sized margin around them with a remote
+        LocalMinimumInteractiveComponentSize provides (if (IS_TV) 30.dp else 48.dp),
+    ) {
         AppContent(engine)
     }
 }
