@@ -293,7 +293,7 @@ fun AlertBanner(engine: Engine, modifier: Modifier) {
         }
     }
     val q = quake ?: return
-    Box(modifier.background(Color(0xFFB91C1C)).clickable { engine.alert.value = null }.padding(horizontal = 14.dp,
+    Box(modifier.background(Color(0xFFB91C1C)).tvClickable { engine.alert.value = null }.padding(horizontal = 14.dp,
         vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
         Text("New earthquake: M %s  %s  (tap to dismiss)".format(q.magnitude?.let { "%.1f".format(it) } ?: "?", q.place),
             color = Color.White, fontSize = 16.sp, maxLines = 2)
@@ -316,7 +316,7 @@ private fun DetectionBanner(engine: Engine, onShow: (net.seisstation.core.Detect
             .format(d.nslc.substringAfterLast('.'), d.peakRatio),
         color = Color.White, fontSize = 15.sp,
         modifier = Modifier.fillMaxWidth().background(Color(0xFFB45309))
-            .clickable { engine.detectionAlert.value = null; onShow(d) }.padding(14.dp),
+            .tvClickable { engine.detectionAlert.value = null; onShow(d) }.padding(14.dp),
     )
 }
 
@@ -336,6 +336,6 @@ private fun PossibleBanner(engine: Engine, onShow: (Estimate) -> Unit) {
             .format(e.latitude, e.longitude),
         color = Color.White, fontSize = 15.sp,
         modifier = Modifier.fillMaxWidth().background(Color(0xFF9F1239))
-            .clickable { engine.possible.value = null; onShow(e) }.padding(14.dp),
+            .tvClickable { engine.possible.value = null; onShow(e) }.padding(14.dp),
     )
 }

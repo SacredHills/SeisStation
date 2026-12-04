@@ -381,7 +381,7 @@ fun MapPanel(engine: Engine, onStation: () -> Unit, modifier: Modifier = Modifie
                             .format(e.latitude, e.longitude, timeOfDay(e.origin), e.stations),
                         color = Color.White, fontSize = 12.sp,
                         modifier = Modifier.background(Color(0xE69F1239))
-                            .clickable { show(e.latitude, e.longitude, 5f) }
+                            .tvClickable { show(e.latitude, e.longitude, 5f) }
                             .padding(horizontal = 8.dp, vertical = 5.dp),
                     )
                 }

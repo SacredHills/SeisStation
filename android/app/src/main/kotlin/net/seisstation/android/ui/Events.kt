@@ -217,7 +217,7 @@ private fun DetectionsPage(engine: Engine, exporter: Exporter, modifier: Modifie
         items(shown, key = { it.detection.id }) { e ->
             val d = e.detection
             Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(8.dp))
-                .clickable { engine.openedEvent.value = d.id }.padding(10.dp)) {
+                .tvClickable { engine.openedEvent.value = d.id }.padding(10.dp)) {
                 Text(localTime(d.start) + "   " + (d.duration?.let { "%.1f s".format(it) } ?: "in progress"),
                     fontWeight = FontWeight.Bold)
                 Text("%s · %,.0f counts · STA/LTA %.1f".format(

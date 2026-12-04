@@ -60,7 +60,7 @@ fun LatestQuake(engine: Engine, modifier: Modifier = Modifier) {
     val tick = halfMinutes()
     Box(modifier.fillMaxWidth()) {
     Row(
-        Modifier.fillMaxWidth().background(Panel).clickable { quake?.let { engine.selectedQuake.value = it.id } }
+        Modifier.fillMaxWidth().background(Panel).tvClickable { quake?.let { engine.selectedQuake.value = it.id } }
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -127,7 +127,7 @@ fun QuakeList(engine: Engine, modifier: Modifier = Modifier) {
                 Column(
                     Modifier.fillMaxWidth().background(if (chosen) Panel else Background)
                         // a second tap clears the selection
-                        .clickable { engine.selectedQuake.value = if (chosen) null else quake.id }
+                        .tvClickable { engine.selectedQuake.value = if (chosen) null else quake.id }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

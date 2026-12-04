@@ -56,14 +56,14 @@ fun StationsScreen(engine: Engine, onShown: () -> Unit, modifier: Modifier = Mod
             item {
                 Text("My Shake", fontSize = 16.sp, modifier = Modifier.fillMaxWidth()
                     .background(if (settings.station == null) Panel else Background)
-                    .clickable { engine.showStation(null); onShown() }.padding(12.dp))
+                    .tvClickable { engine.showStation(null); onShown() }.padding(12.dp))
                 HorizontalDivider(color = Grid)
             }
             items(shown, key = { it.key }) { station ->
                 Column(
                     Modifier.fillMaxWidth()
                         .background(if (station.key == settings.station?.key) Panel else Background)
-                        .clickable { engine.showStation(station); onShown() }.padding(12.dp),
+                        .tvClickable { engine.showStation(station); onShown() }.padding(12.dp),
                 ) {
                     Text(station.key, fontSize = 16.sp)
                     Text("%,.0f km · %s".format(station.distanceKm, station.channel), color = Muted, fontSize = 12.sp)

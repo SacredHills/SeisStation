@@ -148,7 +148,7 @@ fun RecordingsPage(engine: Engine, exporter: Exporter, modifier: Modifier) {
         }
         items(all, key = { it.id }) { r ->
             Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(8.dp))
-                .clickable { opened = r.id }.padding(10.dp)) {
+                .tvClickable { opened = r.id }.padding(10.dp)) {
                 Text(title(r), fontWeight = FontWeight.Bold)
                 Text("%s · %s · %s".format(
                     r.end?.let { "%.1f s".format(it - r.start) } ?: "…",

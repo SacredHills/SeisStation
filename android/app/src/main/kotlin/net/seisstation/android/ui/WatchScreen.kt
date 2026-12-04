@@ -161,7 +161,7 @@ private fun AddStations(engine: Engine, onDone: () -> Unit) {
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
                     items(if (full) emptyList() else shown, key = { it.key }) { station ->
                         Column(
-                            Modifier.fillMaxWidth().clickable {
+                            Modifier.fillMaxWidth().tvClickable {
                                 engine.change { s ->
                                     if (s.watched.size >= StationWatch.MOST) s
                                     else s.copy(watched = s.watched + station)

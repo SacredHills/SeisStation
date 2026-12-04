@@ -5,6 +5,7 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.material3.Slider
 import androidx.compose.foundation.text.KeyboardActions
@@ -243,4 +244,14 @@ fun TvSlider(
         },
         enabled = enabled, valueRange = valueRange, onValueChangeFinished = onValueChangeFinished,
     )
+}
+
+/** Like clickable, but on a TV the row that has the focus gets an outline so you can see where you are. */
+@Composable
+fun Modifier.tvClickable(onClick: () -> Unit): Modifier {
+    if (!IS_TV) return clickable(onClick = onClick)
+    var focused by remember { mutableStateOf(false) }
+    return onFocusChanged { focused = it.isFocused }
+        .border(if (focused) 3.dp else 0.dp, Color(0xFF60A5FA), RoundedCornerShape(6.dp))
+        .clickable(onClick = onClick)
 }
