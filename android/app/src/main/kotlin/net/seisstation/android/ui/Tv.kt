@@ -199,6 +199,7 @@ fun TvTextField(
 ) {
     var typing by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
     LaunchedEffect(typing) { if (IS_TV && typing) keyboard?.show() }
     OutlinedTextField(
         value, onChange, label = { Text(label) }, singleLine = singleLine,
@@ -209,6 +210,14 @@ fun TvTextField(
             .onFocusChanged { if (!it.isFocused) typing = false }
             .onPreviewKeyEvent { e ->
                 if (!IS_TV) return@onPreviewKeyEvent false
+                // a text box keeps Up and Down for moving the cursor and would trap the remote
+                if (e.key == Key.DirectionDown || e.key == Key.DirectionUp) {
+                    if (e.type == KeyEventType.KeyDown) {
+                        typing = false
+                        focus.moveFocus(if (e.key == Key.DirectionDown) FocusDirection.Next else FocusDirection.Previous)
+                    }
+                    return@onPreviewKeyEvent true
+                }
                 val select = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
                 when {
                     !typing && select -> { if (e.type == KeyEventType.KeyDown) typing = true; true }
