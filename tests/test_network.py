@@ -262,3 +262,10 @@ def test_following_map_stays_on_a_possible_earthquake_for_a_minute():
     view.newest = NS(time=990.0)                                  # a listed report of the same event
     MapView.follow_estimate(view, 1020.0, monitor)
     assert len(fits) == 1
+
+
+def test_magnitude_colours_in_the_list():
+    from app.ui.map_view import magnitude_color
+    assert magnitude_color(0.0) == magnitude_color(2.4) == "#22c55e"
+    assert magnitude_color(2.5) == magnitude_color(5.0) == "#f59e0b"
+    assert magnitude_color(5.1) == "#ef4444" and magnitude_color(None) == "#9ca3af"

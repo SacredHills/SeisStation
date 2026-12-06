@@ -491,6 +491,13 @@ class WebMap(QWidget):
         self._queue("fit", f"fit({west},{south},{east},{north});")
 
 
+def magnitude_color(magnitude) -> str:
+    """Earthquake list: green below 2.5, orange from 2.5 to 5, red above 5."""
+    if magnitude is None:
+        return "#9ca3af"
+    return "#22c55e" if magnitude < 2.5 else "#f59e0b" if magnitude <= 5.0 else "#ef4444"
+
+
 WAVE_FRAME_MS = 50                # how often the wave circles move (20 times a second)
 NOTICE_SECONDS = 120              # how long "Possible earthquake" stays above the map
 HOLD_SECONDS = 60                 # how long a following map stays on a possible earthquake
@@ -833,7 +840,9 @@ class MapView(QWidget):
                      (e.place or "unnamed location", e.place or ""),
                      ("?", -9999.0) if e.depth_km is None else (f"{e.depth_km:.0f} km", e.depth_km),
                      ("", -1.0) if km is None else (f"{km:,.0f} km", km))
-            rows.append([SortItem(text, key, data=e.id) for text, key in cells])
+            items = [SortItem(text, key, data=e.id) for text, key in cells]
+            items[1].setForeground(QColor(magnitude_color(e.magnitude)))
+            rows.append(items)
         self.recent.fill(rows)
 
     def _row_id(self, row_index: int) -> str:
