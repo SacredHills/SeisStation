@@ -275,3 +275,12 @@ def test_nearest_town_label():
     from app.integrations import places
     assert places.label(33.95, -117.4).startswith("near Riverside, California")
     assert places.nearest(48.85, 2.35)[0] == "Paris"
+
+
+def test_only_recently_streaming_stations_are_live():
+    from app.network.stations import parse_live
+    text = ("FDSN:AM_R1111_00_E_H_Z/MSEED 2024-01-01T00:00:00.0Z 2026-12-06T20:59:00.0Z\\n".replace("\\n", "\n") +
+            "FDSN:AM_OLD01_00_E_H_Z/MSEED 2024-01-01T00:00:00.0Z 2026-11-01T00:00:00.0Z\n")
+    from datetime import datetime, timezone
+    now = datetime(2026, 12, 6, 21, 0, tzinfo=timezone.utc).timestamp()
+    assert parse_live(text, now) == {"AM.R1111.00.EHZ"}

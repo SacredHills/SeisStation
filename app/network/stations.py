@@ -124,8 +124,49 @@ def choose(stations: list[RemoteStation], count: int, radius_km: float) -> list[
     return sorted(picked, key=lambda s: s.distance_km)
 
 
+STALE_SECONDS = 900.0       # a stream whose last sample is older than this is not streaming now
+
+
+def parse_live(text: str, now: float, stale: float = STALE_SECONDS) -> set:
+    """Names (NET.STA.LOC.CHA) of streams with recent data, from lines such as
+    ``FDSN:CI_PASC_00_H_H_Z/MSEED <first sample time> <last sample time>``."""
+    from datetime import datetime, timezone
+    live = set()
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) < 3 or not parts[0].startswith("FDSN:"):
+            continue
+        ident = parts[0][5:].split("/")[0].split("_")
+        if len(ident) != 6:
+            continue
+        try:
+            last = datetime.fromisoformat(parts[-1].replace("Z", "+00:00"))
+            if last.tzinfo is None:
+                last = last.replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+        if now - last.timestamp() > stale:
+            continue
+        live.add(f"{ident[0]}.{ident[1]}.{ident[2]}.{ident[3]}{ident[4]}{ident[5]}")
+    return live
+
+
 def live_streams(host: str, port: int, timeout: float = 60.0) -> set:
-    """Names of every stream the SeedLink server carries (the station service lists many more)."""
+    """Names of the streams the SeedLink server carries and that have sent data in the last 15 minutes.
+
+    The server remembers streams that went quiet long ago, so its plain list would include offline
+    stations. If its web listing of last-sample times cannot be read, the plain list is used instead.
+    """
+    import time
+    try:
+        response = requests.get(f"https://{host}/streams", params={"match": "_[HBES]_H_Z/"}, timeout=timeout,
+                                headers={"User-Agent": USER_AGENT})
+        response.raise_for_status()
+        live = parse_live(response.text, time.time())
+        if live:
+            return live
+    except (requests.RequestException, ValueError):
+        pass
     from obspy.clients.seedlink.basic_client import Client
     listing = Client(host, port=int(port), timeout=timeout).get_info(level="channel", cache=False)
     return {".".join(item) for item in listing}
