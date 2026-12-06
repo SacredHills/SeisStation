@@ -74,6 +74,14 @@ import net.seisstation.core.QuakeFilter
 import kotlin.math.log2
 import kotlin.math.pow
 
+/** Earthquake list: green below 2.5, orange from 2.5 to 5, red above 5. */
+fun magnitudeColor(magnitude: Double?): Color = when {
+    magnitude == null -> Color(0xFF9CA3AF)
+    magnitude < 2.5 -> Color(0xFF22C55E)
+    magnitude <= 5.0 -> Color(0xFFF59E0B)
+    else -> Color(0xFFEF4444)
+}
+
 fun depthColor(depth: Double?): Color = when {
     depth == null -> Color(0xFF9CA3AF)
     depth < 35 -> Color(0xFFEF4444)

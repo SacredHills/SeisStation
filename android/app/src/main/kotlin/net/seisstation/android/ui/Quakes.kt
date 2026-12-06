@@ -131,7 +131,7 @@ fun QuakeList(engine: Engine, modifier: Modifier = Modifier) {
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(magnitude(quake), fontWeight = FontWeight.Bold, color = depthColor(quake.depthKm),
+                        Text(magnitude(quake), fontWeight = FontWeight.Bold, color = magnitudeColor(quake.magnitude),
                             modifier = Modifier.width(64.dp))
                         Column {
                             Text(quake.place.ifEmpty { "Location not named" }, fontSize = 15.sp)
