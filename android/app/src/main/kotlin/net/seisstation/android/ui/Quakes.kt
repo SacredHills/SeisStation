@@ -68,7 +68,7 @@ fun LatestQuake(engine: Engine, modifier: Modifier = Modifier) {
             Text("No earthquakes to show", color = Muted)
         } else {
             Text(magnitude(quake), fontSize = 30.sp, fontWeight = FontWeight.Bold,
-                color = depthColor(quake.depthKm))
+                color = magnitudeColor(quake.magnitude))
             Column(Modifier.padding(start = 12.dp)) {
                 Text(quake.place.ifEmpty { "Location not named" }, fontSize = 16.sp, maxLines = 2,
                     overflow = TextOverflow.Ellipsis)
