@@ -36,6 +36,12 @@ class CoreTest {
         }
     }
 
+    @Test fun nearestTownLabel() {
+        val places = Places("# comment\nRiverside\tCalifornia\tUnited States of America\t33.942\t-117.398\n" +
+            "Paris\tParis\tFrance\t48.867\t2.333\n")
+        assertEquals("near Riverside, California · 1 km", places.label(33.95, -117.4))
+        assertEquals("near Paris, France · 2 km", places.label(48.85, 2.35))
+    }
     @Test fun stationsAreSpreadOut() {
         fun st(code: String, lat: Double, lon: Double, d: Double) = RemoteStation("AM", code, "00", "EHZ", lat, lon, d)
         val list = listOf(

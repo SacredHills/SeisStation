@@ -66,7 +66,8 @@ fun StationsScreen(engine: Engine, onShown: () -> Unit, modifier: Modifier = Mod
                         .tvClickable { engine.showStation(station); onShown() }.padding(12.dp),
                 ) {
                     Text(station.key, fontSize = 16.sp)
-                    Text("%,.0f km · %s".format(station.distanceKm, station.channel), color = Muted, fontSize = 12.sp)
+                    Text("%,.0f km · %s · %s".format(station.distanceKm, station.channel, engine.townLabel(station.latitude, station.longitude)),
+                        color = Muted, fontSize = 12.sp)
                 }
                 HorizontalDivider(color = Grid)
             }

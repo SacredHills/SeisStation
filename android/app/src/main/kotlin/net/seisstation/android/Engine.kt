@@ -247,6 +247,14 @@ class Engine(private val context: Context) {
 
     val logbook = Logbook(context) { settings.value }
 
+    /** Name of the nearest town for station labels. */
+    private val towns: net.seisstation.core.Places by lazy {
+        net.seisstation.core.Places(context.assets.open("places.tsv").bufferedReader().use { it.readText() })
+    }
+    private val townLabels = java.util.concurrent.ConcurrentHashMap<String, String>()
+    fun townLabel(latitude: Double, longitude: Double): String =
+        townLabels.getOrPut("%.3f,%.3f".format(java.util.Locale.ROOT, latitude, longitude)) { towns.label(latitude, longitude) }
+
     init {
         logbook.onDetection = { _, found -> localAlert(found) }
     }

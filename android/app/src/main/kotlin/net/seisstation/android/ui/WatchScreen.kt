@@ -100,7 +100,8 @@ fun WatchScreen(engine: Engine, onShown: () -> Unit, modifier: Modifier = Modifi
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(station.key, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                            Text("%,.0f km · %s · %s".format(station.distanceKm, station.channel, state),
+                            Text("%,.0f km · %s · %s · %s".format(station.distanceKm, engine.townLabel(station.latitude, station.longitude),
+                                station.channel, state),
                                 color = if (moving) Moving else Muted, fontSize = 12.sp)
                         }
                         TextButton(onClick = { engine.showStation(station); onShown() }) { Text("Open") }
@@ -170,7 +171,8 @@ private fun AddStations(engine: Engine, onDone: () -> Unit) {
                             }.padding(vertical = 10.dp),
                         ) {
                             Text(station.key, fontSize = 16.sp)
-                            Text("%,.0f km · %s".format(station.distanceKm, station.channel), color = Muted,
+                            Text("%,.0f km · %s · %s".format(station.distanceKm, station.channel,
+                                engine.townLabel(station.latitude, station.longitude)), color = Muted,
                                 fontSize = 12.sp)
                         }
                         HorizontalDivider(color = Grid)

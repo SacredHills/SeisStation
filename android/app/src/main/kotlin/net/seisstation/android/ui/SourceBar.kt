@@ -57,6 +57,9 @@ fun SourceBar(engine: Engine, onChooseStation: () -> Unit, modifier: Modifier = 
                 OutlinedButton(onClick = { open = true }) {
                     val station = settings.station
                     Text(station?.key ?: ((name.ifEmpty { "My Shake" }) + " (mine)"), maxLines = 1)
+                    station?.let {
+                        Text("  " + engine.townLabel(it.latitude, it.longitude), fontSize = 12.sp, color = Muted, maxLines = 1)
+                    }
                     Text("  ▾")
                 }
                 DropdownMenu(expanded = open, onDismissRequest = { open = false }) {

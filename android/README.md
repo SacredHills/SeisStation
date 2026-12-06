@@ -173,3 +173,7 @@ Install it the same way as the other APK (sideload with Downloader or `adb insta
 ### Follow mode and possible earthquakes
 
 With **Follow** on, a possible earthquake found by your watched stations takes the map to its spot so you can see the waves coming. After a minute the map goes back to where it was, unless a listed (USGS) earthquake has arrived, which takes over. The old "Latest" button is gone: Follow does the same.
+
+### Nearest town
+
+Stations show the nearest town and its distance (for example "near Riverside, California · 12 km") on the Stations and Watch pages and next to the station name at the top. The town comes from Natural Earth's list of about 7,300 populated places (public domain, bundled in the app), so a small village shows the closest larger town instead.
