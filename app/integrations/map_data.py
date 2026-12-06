@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 import time
 
+from app.integrations import places
 from app.utilities.time_utils import display
 from app.utilities.unit_conversion import EARTH_RADIUS_KM, haversine_km
 
@@ -67,6 +68,7 @@ def station_geojson(states: list) -> dict:
     features = []
     for station, state, delay in states:
         text = f"{station.key} · {station.channel} · {station.distance_km:,.0f} km away\n"
+        text += places.label(round(station.latitude, 3), round(station.longitude, 3)) + "\n"
         text += "no data yet" if delay is None else f"data {delay:,.0f} s behind real time"
         if state == "triggered":
             text += "\nsudden signal detected"

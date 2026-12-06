@@ -269,3 +269,9 @@ def test_magnitude_colours_in_the_list():
     assert magnitude_color(0.0) == magnitude_color(2.4) == "#22c55e"
     assert magnitude_color(2.5) == magnitude_color(5.0) == "#f59e0b"
     assert magnitude_color(5.1) == "#ef4444" and magnitude_color(None) == "#9ca3af"
+
+
+def test_nearest_town_label():
+    from app.integrations import places
+    assert places.label(33.95, -117.4).startswith("near Riverside, California")
+    assert places.nearest(48.85, 2.35)[0] == "Paris"

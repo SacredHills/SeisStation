@@ -4,6 +4,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QDialog, QLabel, QSizePolicy, QSplitter, QVBoxLayout
 
+from app.integrations import places
 from app.ui.spectrogram_view import SpectrogramView
 from app.ui.station_levels import StationLevels
 from app.ui.waveform_view import WaveformView
@@ -61,7 +62,8 @@ class StationDialog(QDialog):
         station = self.station
         delay = next((d for s, _, d in self.monitor.station_states() if s.key == station.key), None)
         status = "waiting for data" if delay is None else f"data {delay:,.0f} s behind real time"
-        self.header.setText(f"{station.nslc} · {station.distance_km:,.0f} km away · {status}")
+        where = places.label(round(station.latitude, 3), round(station.longitude, 3))
+        self.header.setText(f"{station.nslc} · {station.distance_km:,.0f} km away · {where} · {status}")
         self.header.setToolTip("Open data via EarthScope · raw counts · not recorded")
         self.waveform.events = [(t, None) for t in self.monitor.picks_for(station.key)]
         self.waveform.refresh()

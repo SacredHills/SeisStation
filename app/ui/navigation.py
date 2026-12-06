@@ -7,6 +7,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QListWidget, QVBoxLayout, QWidget
 
 from app.acquisition.source import State
+from app.integrations import places
 from app.ui import theme
 from app.ui.latest_quake import LatestQuake
 from app.ui.widgets import button
@@ -108,7 +109,8 @@ class Header(QWidget):
         if key != self._offered and not self.show_box.view().isVisible():
             self._offered = key
             items = [(own, "")]
-            items += [(f"{s.key} · {s.distance_km:,.0f} km · {s.channel}", s.key)
+            items += [(f"{s.key} · {s.distance_km:,.0f} km · {s.channel} · "
+                       + places.label(round(s.latitude, 3), round(s.longitude, 3)), s.key)
                       for s in sorted(stations, key=lambda s: s.distance_km)]
             if chosen and all(data != chosen for _, data in items):
                 items.append((f"{chosen} · not being streamed", chosen))

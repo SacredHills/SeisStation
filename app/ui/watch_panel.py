@@ -6,6 +6,7 @@ import pyqtgraph as pg
 from PySide6.QtCore import QRectF, QTimer, Signal
 from PySide6.QtWidgets import QComboBox, QLabel, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
+from app.integrations import places
 from app.processing import spectrogram_processor as sp
 from app.ui.plot_markers import lines
 from app.ui.spectrogram_view import colormap
@@ -224,7 +225,8 @@ class WatchPanel(QWidget):
     def refresh(self) -> None:
         enabled = self.controller.settings.get("network", "enabled")
         states = {s.key: (s, state, delay) for s, state, delay in self.monitor.station_states()}
-        offered = [(f"{k} · {v[0].distance_km:,.0f} km", k) for k, v in
+        offered = [(f"{k} · {v[0].distance_km:,.0f} km · " + places.label(round(v[0].latitude, 3), round(v[0].longitude, 3)),
+                    k) for k, v in
                    sorted(states.items(), key=lambda item: item[1][0].distance_km) if k not in self.tiles]
         if [self.choice.itemData(i) for i in range(self.choice.count())] != [k for _, k in offered] \
                 and not self.choice.view().isVisible():
@@ -257,7 +259,8 @@ class WatchPanel(QWidget):
             status = "waiting" if delay is None else f"{delay:,.0f} s behind"
             if state == "triggered":
                 status = "sudden signal"
-            tile.title.setText(f"{key} · {station.distance_km:,.0f} km · {status}")
+            where = places.label(round(station.latitude, 3), round(station.longitude, 3))
+            tile.title.setText(f"{key} · {station.distance_km:,.0f} km · {where} · {status}")
             tile.show_data(self.monitor.buffer.get(station.nslc, t1 - SECONDS, t1),
                            self.monitor.picks_for(key), t1 - SECONDS, t1)
 
