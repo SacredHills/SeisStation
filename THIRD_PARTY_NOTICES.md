@@ -16,6 +16,7 @@ several have copyleft terms that affect how the application may be licensed.
 | Fault lines (`assets/maps/faults.geojson`): GEM Global Active Faults Database, Styron and Pagani (2020), https://github.com/GEMScienceTools/gem-global-active-faults; simplified and attributes removed | CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/ (applies to this data file) |
 | Live station data and metadata | EarthScope Data Services and the contributing seismic networks (open data) |
 | MapLibre GL JS | BSD-3-Clause (`assets/maps/MAPLIBRE_LICENSE.txt`) |
+| Place names for station labels (`android/app/src/main/assets/places.tsv`): GeoNames populated places, https://www.geonames.org, via https://github.com/lutangar/cities.json; coordinates rounded | CC BY 4.0, https://creativecommons.org/licenses/by/4.0/ |
 | Natural Earth map data (countries, states, counties, lakes, rivers, place names) | Public domain |
 | Python | PSF licence |
 | PyInstaller bootloader | GPL-2.0 with an exception for packaged applications |

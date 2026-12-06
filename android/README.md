@@ -156,7 +156,7 @@ file formats, sonification and USGS and station parsing. Its tests compare again
 tablet screens with live data.
 It is slow, so GitHub runs it only when started by hand or when a commit message contains `[emulator]`.
 
-Data: U.S. Geological Survey, EarthScope. Maps: Natural Earth. Faults: GEM Global Active Faults
+Data: U.S. Geological Survey, EarthScope. Maps: Natural Earth. Place names: GeoNames (CC BY 4.0). Faults: GEM Global Active Faults
 (CC BY-SA 4.0).
 
 ## TV version (Fire TV, Android TV, NVIDIA Shield)
@@ -176,4 +176,4 @@ With **Follow** on, a possible earthquake found by your watched stations takes t
 
 ### Nearest town
 
-Stations show the nearest town and its distance (for example "near Riverside, California · 12 km") on the Stations and Watch pages and next to the station name at the top. The town comes from Natural Earth's list of about 7,300 populated places (public domain, bundled in the app), so a small village shows the closest larger town instead.
+Stations show the nearest town and its distance (for example "near Norco, California · 3 km") on the Stations and Watch pages and next to the station name at the top. Names come from GeoNames' list of about 170,000 populated places (CC BY 4.0, https://www.geonames.org), bundled in the app, so places of about 500 people and more are included; a smaller settlement shows the closest listed one.
