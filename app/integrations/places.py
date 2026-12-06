@@ -1,4 +1,4 @@
-"""Name of the nearest town to a station, from Natural Earth's populated places (public domain)."""
+"""Name of the nearest town to a station, from GeoNames populated places (CC BY 4.0, geonames.org)."""
 from __future__ import annotations
 
 import functools
@@ -27,14 +27,16 @@ def nearest(latitude: float, longitude: float):
     names, lats, lons = _places()
     if not names:
         return None
-    km = distances_km(np.array([latitude]), np.array([longitude]), lats, lons)[0]
-    i = int(np.argmin(km))
-    return (*names[i], float(km[i]))
+    # a cheap flat-earth search over the whole list, then the exact distance for the winner
+    dlon = (lons - longitude + 180.0) % 360.0 - 180.0
+    i = int(np.argmin((lats - latitude) ** 2 + (dlon * np.cos(np.radians(latitude))) ** 2))
+    km = float(distances_km(np.array([latitude]), np.array([longitude]), lats[i:i + 1], lons[i:i + 1])[0][0])
+    return (*names[i], km)
 
 
 @functools.lru_cache(maxsize=4096)
 def label(latitude: float, longitude: float) -> str:
-    """For example ``near Riverside, California · 12 km``; the list holds towns, not every village."""
+    """For example ``near Riverside, California · 12 km``; the list holds places of about 500 people and more."""
     found = nearest(latitude, longitude)
     if found is None:
         return ""

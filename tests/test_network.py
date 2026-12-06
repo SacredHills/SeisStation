@@ -274,7 +274,8 @@ def test_magnitude_colours_in_the_list():
 def test_nearest_town_label():
     from app.integrations import places
     assert places.label(33.95, -117.4).startswith("near Riverside, California")
-    assert places.nearest(48.85, 2.35)[0] == "Paris"
+    assert places.nearest(48.85, 2.35)[0].startswith("Paris")
+    assert places.label(33.93, -117.55).startswith("near Norco, California")
 
 
 def test_only_recently_streaming_stations_are_live():
