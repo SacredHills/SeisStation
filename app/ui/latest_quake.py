@@ -27,6 +27,13 @@ def age(seconds: float) -> str:
     return "1 day ago" if days == 1 else f"{days} days ago"
 
 
+def magnitude_color(magnitude) -> str:
+    """Earthquake list: green below 2.5, orange from 2.5 to 5, red above 5."""
+    if magnitude is None:
+        return "#9ca3af"
+    return "#22c55e" if magnitude < 2.5 else "#f59e0b" if magnitude <= 5.0 else "#ef4444"
+
+
 def caption(scope: str) -> str:
     return "Latest local earthquake" if scope == "local" else f"Latest earthquake {scope}"
 
@@ -81,6 +88,10 @@ class LatestQuake(QWidget):
             details = f"With the current map filters · {status}"
         else:
             headline, details = describe(event, station, now, scope)
+        # the headline takes the colour of the earthquake list: green, orange or red by magnitude
+        colour = "" if event is None else f"color: {magnitude_color(event.magnitude)};"
+        if colour != self.headline.styleSheet():
+            self.headline.setStyleSheet(colour)
         for label, text in ((self.headline, headline), (self.details, details)):
             if text != label.text():
                 label.setText(text)

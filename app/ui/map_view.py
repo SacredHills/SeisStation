@@ -24,7 +24,7 @@ from app.integrations.map_provider import (FAULTS_ATTRIBUTION, basemap_path, det
 from app.network.associator import wave_radius_km
 from app.network.monitor import ESTIMATE_LIFETIME
 from app.ui.event_details import UsgsEventDialog
-from app.ui.latest_quake import newest_quake
+from app.ui.latest_quake import magnitude_color, newest_quake
 from app.ui.station_view import StationDialog
 from app.ui.widgets import FlowLayout, SettingEditor, SortItem, Table, button, row
 from app.utilities.platform_utils import asset_path, data_dir
@@ -489,13 +489,6 @@ class WebMap(QWidget):
 
     def fit(self, west, south, east, north) -> None:
         self._queue("fit", f"fit({west},{south},{east},{north});")
-
-
-def magnitude_color(magnitude) -> str:
-    """Earthquake list: green below 2.5, orange from 2.5 to 5, red above 5."""
-    if magnitude is None:
-        return "#9ca3af"
-    return "#22c55e" if magnitude < 2.5 else "#f59e0b" if magnitude <= 5.0 else "#ef4444"
 
 
 WAVE_FRAME_MS = 50                # how often the wave circles move (20 times a second)
