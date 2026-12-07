@@ -17,6 +17,8 @@ from app.utilities.unit_conversion import EARTH_RADIUS_KM, KM_PER_DEGREE
 DEPTH_KM = 10.0
 MAX_DISTANCE_DEG = 15.0
 WINDOW = 100.0          # picks of one event arrive within this many seconds
+MAX_NEAREST_KM = 100.0   # the closest station that picked must be this near the source
+MAX_GAP_DEGREES = 200.0  # largest empty angle around the source, seen from the stations that picked
 TOLERANCE = 1.8         # largest accepted travel time residual (s)
 MAX_RMS = 1.2
 
@@ -143,6 +145,13 @@ def locate(picks: list[Pick], active: list[tuple[str, float, float]], min_statio
         triggered = inside & {p.station for p in used}
         if inside and len(triggered) / len(inside) < 0.6:
             return None
-    if own[0] > 350:
+    if own[0] > MAX_NEAREST_KM:
         return None                                        # no nearby station: too poorly constrained
+    # a source outside the network, with the stations all on one side, is only a guess
+    bearings = np.sort(np.arctan2(
+        (np.array([p.longitude for p in used]) - lon) * np.cos(np.radians(lat)),
+        np.array([p.latitude for p in used]) - lat))
+    gap = float(np.degrees(np.max(np.diff(np.concatenate([bearings, [bearings[0] + 2 * np.pi]])))))
+    if gap > MAX_GAP_DEGREES:
+        return None
     return Estimate(origin, lat, lon, rms, used)

@@ -285,3 +285,11 @@ def test_only_recently_streaming_stations_are_live():
     from datetime import datetime, timezone
     now = datetime(2026, 12, 6, 21, 0, tzinfo=timezone.utc).timestamp()
     assert parse_live(text, now) == {"AM.R1111.00.EHZ"}
+
+
+def test_source_outside_the_network_is_not_reported():
+    stations = ring()
+    # a source far to the north of every station: all of them lie to its south
+    outside = [s for s in stations if s.latitude < 36.0]
+    picks = picks_for(outside, 39.5, -119.0, 5000.0, reach=2000)
+    assert associator.locate(picks, active(outside), 5) is None

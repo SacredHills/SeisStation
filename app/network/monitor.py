@@ -250,6 +250,8 @@ class NetworkMonitor:
                 continue
             estimate = associator.locate(group, active, minimum)
             if estimate:
+                log.info("Possible earthquake near %.2f, %.2f from %d stations (%d picks in the group, %d stations active)",
+                         estimate.latitude, estimate.longitude, estimate.stations, len(group), len(active))
                 return estimate
             self._tried.add(key)
             if time.monotonic() > deadline:

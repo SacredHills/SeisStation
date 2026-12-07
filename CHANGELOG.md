@@ -6,6 +6,7 @@ First version: UDP DATACAST and SeedLink acquisition, simulation mode, waveform 
 mechanical drum, STA/LTA detection and alerts, recording with SAC/miniSEED/CSV export and import,
 sonification, USGS catalogue, maps and tentative matching, settings, Windows and Linux packaging.
 
+* Possible earthquakes: an estimate must now be within 100 km of the nearest station that picked it and have stations on at least a side-and-a-half of it (no gap over 200°), so a source far outside the network is no longer reported; each estimate is logged with its station count.
 * Map (Follow / Automatic zoom): a possible earthquake takes the view for a minute, then the usual view returns; a listed report of it takes over at once.
 * Live stations: offline stations are no longer listed - a station must have sent data in the last 15 minutes (the server remembers quiet streams for a long time); fixes the list showing every station.
 * Live stations: only streaming stations are used; beyond a keep-all radius (default 50 km) a station is used only if it is at least 16.1 km (10 miles) from every nearer one (Settings → Live Stations); the station count now defaults to all that remain.
